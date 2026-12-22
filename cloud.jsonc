@@ -37,6 +37,21 @@
       "url": "https://github.com/abap-documents/abap-chart",
       "folder": "/deps/abap-chart",
       "files": "/src/**/*.*"
+    },
+    {
+      "url": "https://github.com/abap-documents/abap-branding",
+      "folder": "/deps/abap-branding",
+      "files": "/src/**/*.*"
+    },
+    {
+      "url": "https://github.com/abap-documents/abap-templates",
+      "folder": "/deps/abap-templates",
+      "files": "/src/**/*.*"
+    },
+    {
+      "url": "https://github.com/abap-documents/abap-document-checks",
+      "folder": "/deps/abap-document-checks",
+      "files": "/src/**/*.*"
     }
   ],
   "syntax": {

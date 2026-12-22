@@ -4,6 +4,8 @@ Business document set.
 
 ## Installation
 
+From 0.3 install [abap-branding](https://github.com/abap-documents/abap-branding), [abap-templates](https://github.com/abap-documents/abap-templates) and [abap-document-checks](https://github.com/abap-documents/abap-document-checks) at 0.1.0 before this package. The template API is included for custom correspondence in the same runtime.
+
 Install these dependencies with abapGit first. Use matching 702 branches on older systems.
 
 - [abap-einvoice](https://github.com/abap-documents/abap-einvoice/tree/288297592800784e25571c2d1a8ca217858141eb)
@@ -30,3 +32,17 @@ Supply your own complete invoice, including parties, terms and lines. The result
 Create price-free packing slips and printable order sets with the coordinated library releases.
 
 Use `packing_slip( files-invoice )` for a separate list of item IDs, descriptions and quantities. Use `print_set( files = files )` for the visual summary and packing list. Optional stamps are visual. The original XML stays separate. Reconcile parsed output with `zabapdoc_cl_adoc_einv=>compare` before sending.
+
+## 0.3.0
+
+Add typed document composition, optional design profiles and XML reconciliation. Existing render calls are supported.
+
+Use `from_invoice` to project shared fields. Pass the original invoice as `base` to preserve profile-specific data. Set kind to QUOTE, ORDER, PURCHASE, DUNNING, PROFORMA or REMINDER for titled commercial summaries. DELIVERY and RETURN produce a price-free PDF only. INVOICE and CREDIT also generate invoice XML. Check `verify` and use an independent validator before external use. The printouts are summaries. These examples do not implement customer-specific legal wording or accounting postings.
+
+```abap
+DATA(base) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+DATA(doc) = zabapdoc_cl_adoc_business=>from_invoice( base ).
+doc-kind = 'ORDER'.
+DATA(files) = zabapdoc_cl_adoc_business=>compose(
+  doc = doc base = base brand = zabapdoc_cl_adoc_brand=>theme( `Modern` ) ).
+```

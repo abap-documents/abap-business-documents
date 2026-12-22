@@ -4,5 +4,8 @@
   "abap-docx-702": "620b3a5809088df97f401f02aa3f70d189fc68d5",
   "abap-html-702": "6099c820d3f8f112bac676d6eebdec152ed678bf",
   "abap-label-702": "f8d46b3fa5c75bab046143bd2abecc1cd7af4399",
-  "abap-chart-702": "8a981833a8560d719da23646972b2fb07b95a769"
+  "abap-chart-702": "8a981833a8560d719da23646972b2fb07b95a769",
+  "abap-branding-702": "f5c954092268b8228a4ae5d361121f4ac227be79",
+  "abap-templates-702": "69916f23d3cc57b0f9e269c91b4741d776a898e9",
+  "abap-document-checks-702": "ab653409f1a04dcf485218e52bc3e2de4c9ade51"
 }

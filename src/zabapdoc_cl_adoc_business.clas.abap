@@ -1,5 +1,16 @@
 CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+    TYPES: BEGIN OF ty_document,
+             kind TYPE string, number TYPE string, reference TYPE string, currency TYPE string,
+             issued TYPE d, due TYPE d, seller TYPE zabapdoc_cl_adoc_einv=>ty_s_party,
+             buyer TYPE zabapdoc_cl_adoc_einv=>ty_s_party,
+             shipping TYPE zabapdoc_cl_adoc_einv=>ty_s_delivery,
+             payment TYPE zabapdoc_cl_adoc_einv=>ty_s_payment,
+             items TYPE zabapdoc_cl_adoc_einv=>ty_t_line,
+             adjustments TYPE zabapdoc_cl_adoc_einv=>ty_t_allowance_charge,
+             notes TYPE zabapdoc_cl_adoc_einv=>ty_t_note,
+             attachments TYPE zabapdoc_cl_adoc_einv=>ty_t_attachment,
+           END OF ty_document.
 
 
     TYPES: BEGIN OF ty_set,
@@ -12,27 +23,102 @@ CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
              svg TYPE string,
            END OF ty_set.
     "! Create a packing slip without prices, reusing the calculated invoice lines.
-    CLASS-METHODS packing_slip IMPORTING invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+    CLASS-METHODS packing_slip IMPORTING invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice heading TYPE string DEFAULT `Packing slip`
       RETURNING VALUE(result) TYPE xstring.
     "! Assemble a printable bundle of summary and packing slip.
     CLASS-METHODS print_set IMPORTING files TYPE ty_set stamp TYPE string OPTIONAL RETURNING VALUE(result) TYPE xstring.
+    CLASS-METHODS from_invoice IMPORTING invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+      RETURNING VALUE(doc) TYPE ty_document.
+    CLASS-METHODS compose IMPORTING doc TYPE ty_document
+      base TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice OPTIONAL
+      brand TYPE zabapdoc_cl_adoc_brand=>ty_profile OPTIONAL
+      RETURNING VALUE(files) TYPE ty_set.
+    CLASS-METHODS verify IMPORTING files TYPE ty_set RETURNING VALUE(issues) TYPE zabapdoc_cl_adoc_checks=>ty_issues.
     CLASS-METHODS render IMPORTING invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+      heading TYPE string OPTIONAL brand TYPE zabapdoc_cl_adoc_brand=>ty_profile OPTIONAL
       RETURNING VALUE(result) TYPE ty_set.
 ENDCLASS.
 
 CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
+  METHOD from_invoice.
+    doc = VALUE #( kind = `INVOICE` number = invoice-number reference = invoice-order_ref currency = invoice-currency
+      issued = invoice-issue_date due = invoice-due_date seller = invoice-seller buyer = invoice-buyer
+      shipping = invoice-delivery payment = invoice-payment items = invoice-t_line adjustments = invoice-t_allowance_charge
+      notes = invoice-t_note attachments = invoice-t_attachment ).
+    IF invoice-type_code = '381'. doc-kind = 'CREDIT'. ENDIF.
+  ENDMETHOD.
+
+  METHOD compose.
+    DATA(invoice) = base.
+    invoice-number = doc-number. invoice-currency = doc-currency. invoice-order_ref = doc-reference.
+    invoice-issue_date = doc-issued. invoice-due_date = doc-due.
+    invoice-seller = doc-seller. invoice-buyer = doc-buyer. invoice-payment = doc-payment.
+    invoice-delivery = doc-shipping. invoice-t_line = doc-items. invoice-t_note = doc-notes.
+    invoice-t_attachment = doc-attachments. invoice-t_allowance_charge = doc-adjustments.
+    DATA title TYPE string.
+    CASE doc-kind.
+      WHEN 'QUOTE'. title = 'Quotation'.
+      WHEN 'ORDER'. title = 'Order confirmation'.
+      WHEN 'DELIVERY'. title = 'Delivery note'.
+      WHEN 'INVOICE'. title = 'Invoice'. invoice-type_code = '380'.
+      WHEN 'CREDIT'. title = 'Credit note'. invoice-type_code = '381'.
+      WHEN 'PURCHASE'. title = 'Purchase order'.
+      WHEN 'DUNNING'. title = 'Payment demand'.
+      WHEN 'RETURN'. title = 'Return note'.
+      WHEN 'PROFORMA'. title = 'Pro forma invoice'.
+      WHEN 'REMINDER'. title = 'Payment reminder'.
+      WHEN OTHERS. RETURN.
+    ENDCASE.
+    IF doc-kind = 'DELIVERY' OR doc-kind = 'RETURN'.
+      files-invoice = zabapdoc_cl_adoc_einv=>calculate( invoice ).
+      files-pdf = packing_slip( invoice = files-invoice heading = title ).
+      RETURN.
+    ENDIF.
+    files = render( invoice = invoice heading = title brand = brand ).
+    IF doc-kind <> 'INVOICE' AND doc-kind <> 'CREDIT'. CLEAR files-xml. ENDIF.
+  ENDMETHOD.
+
+  METHOD verify.
+    IF files-xml IS INITIAL.
+      INSERT VALUE #( severity = `E` code = `NO_XML` ) INTO TABLE issues.
+      RETURN.
+    ENDIF.
+    DATA(x) = zabapdoc_cl_adoc_einv=>read( files-xml ).
+    DATA(m) = files-invoice.
+    issues = zabapdoc_cl_adoc_checks=>compare(
+      reference = VALUE #( number = m-number currency = m-currency positions = lines( m-t_line )
+        net = m-totals-net_total tax = m-totals-vat_total gross = m-totals-gross_total )
+      documents = VALUE #( ( format = `XML` number = x-number currency = x-currency positions = lines( x-t_line )
+        net = x-totals-net_total tax = x-totals-vat_total gross = x-totals-gross_total bytes = xstrlen( files-xml ) ) ) ).
+  ENDMETHOD.
+
   METHOD render.
     DATA(model) = zabapdoc_cl_adoc_einv=>calculate( invoice ).
     result-invoice = model.
-    result-xml = zabapdoc_cl_adoc_einv=>write( invoice = model profile = zabapdoc_cl_adoc_einv=>profiles-xrechnung ).
+    IF heading IS INITIAL OR heading = 'Invoice' OR heading = 'Credit note'.
+      result-xml = zabapdoc_cl_adoc_einv=>write( invoice = model profile = zabapdoc_cl_adoc_einv=>profiles-xrechnung ).
+    ENDIF.
     DATA(title) = |{ model-number } / { model-buyer-name }|.
     DATA(total) = |{ model-totals-due DECIMALS = 2 NUMBER = RAW } { model-currency }|.
     DATA(pdf) = zabapdoc_cl_adoc_pdf=>create( ).
     DATA(layout) = NEW zabapdoc_cl_adoc_pdf_layout( pdf ).
     layout->set_font( font = pdf->font( ) size = 11 ).
-    layout->text( `Order summary` )->text( title ).
+    DATA(color) = `#176657`.
+    IF zabapdoc_cl_adoc_brand=>valid( brand ) = abap_true.
+      color = brand-primary.
+      IF brand-header IS NOT INITIAL. layout->text( brand-header ). ENDIF.
+    ENDIF.
+    IF heading IS INITIAL.
+      layout->text( `Order summary` )->text( title ).
+    ELSE.
+      layout->text( heading )->text( title )->text( model-seller-name )->text( |{ model-issue_date DATE = ISO } / { model-order_ref }| ).
+    ENDIF.
     DATA(doc) = zabapdoc_cl_adoc_docx=>create( ).
-    doc->heading( `Order confirmation` ).
+    IF heading IS INITIAL.
+      doc->heading( `Order confirmation` ).
+    ELSE.
+      doc->heading( heading ).
+    ENDIF.
     DATA paragraphs TYPE string_table.
     INSERT title INTO TABLE paragraphs.
     DATA rows TYPE zabapdoc_cl_adoc_html=>ty_t_rows.
@@ -51,9 +137,16 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     ENDLOOP.
     result-svg = zabapdoc_cl_adoc_chart=>svg( data = points config = VALUE #(
       title = |Net by line / { model-currency }| type = `BAR` category = `CATEGORY`
-      t_series = VALUE #( ( field = `AMOUNT` label = `Net` color = `#176657` ) ) ) ).
+      t_series = VALUE #( ( field = `AMOUNT` label = `Net` color = color ) ) ) ).
     DATA(due) = |Amount due { total }|.
+    IF heading IS NOT INITIAL.
+      DATA(summary) = |Net { model-totals-net_total NUMBER = RAW } / VAT { model-totals-vat_total NUMBER = RAW } { model-currency }|.
+      layout->text( summary ).
+      INSERT summary INTO TABLE paragraphs.
+      IF model-payment-terms IS NOT INITIAL. layout->text( model-payment-terms ). ENDIF.
+    ENDIF.
     layout->text( due ).
+    IF brand-footer IS NOT INITIAL. layout->text( brand-footer ). ENDIF.
     layout->finish( ).
     result-pdf = pdf->render( ).
     INSERT due INTO TABLE paragraphs.
@@ -64,6 +157,7 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       doc->paragraph( part ).
     ENDLOOP.
     result-word = doc->render( ).
+    IF heading IS NOT INITIAL. title = |{ heading } / { title }|. ENDIF.
     result-html = zabapdoc_cl_adoc_html=>report( title = title introduction = model-seller-name rows = rows footer = due ).
     DATA(label) = zabapdoc_cl_adoc_label=>create( width = 100 height = 50 resolution = 8 ).
     label->text( x = 4 y = 4 height = 4 text = model-number ).
@@ -76,7 +170,7 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     DATA(pdf) = zabapdoc_cl_adoc_pdf=>create( ).
     DATA(layout) = NEW zabapdoc_cl_adoc_pdf_layout( pdf ).
     layout->set_font( font = pdf->font( ) size = 11 ).
-    layout->text( `Packing slip` )->text( |{ invoice-number } / { invoice-buyer-name }| ).
+    layout->text( heading )->text( |{ invoice-number } / { invoice-buyer-name }| ).
     DATA rows TYPE zabapdoc_cl_adoc_pdf_layout=>ty_t_text_row.
     LOOP AT invoice-t_line INTO DATA(item).
       INSERT VALUE #( ( item-id ) ( item-name ) ( |{ item-quantity STYLE = SIMPLE } { item-unit }| ) ) INTO TABLE rows.
