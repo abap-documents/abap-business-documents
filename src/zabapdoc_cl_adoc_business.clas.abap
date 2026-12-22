@@ -1,5 +1,7 @@
 CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+
+
     TYPES: BEGIN OF ty_set,
              invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice,
              xml TYPE xstring,
@@ -9,6 +11,11 @@ CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
              zpl TYPE string,
              svg TYPE string,
            END OF ty_set.
+    "! Create a packing slip without prices, reusing the calculated invoice lines.
+    CLASS-METHODS packing_slip IMPORTING invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+      RETURNING VALUE(result) TYPE xstring.
+    "! Assemble a printable bundle of summary and packing slip.
+    CLASS-METHODS print_set IMPORTING files TYPE ty_set stamp TYPE string OPTIONAL RETURNING VALUE(result) TYPE xstring.
     CLASS-METHODS render IMPORTING invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
       RETURNING VALUE(result) TYPE ty_set.
 ENDCLASS.
@@ -63,5 +70,23 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     label->text( x = 4 y = 12 height = 4 text = model-buyer-name ).
     label->barcode( type = `QR` x = 4 y = 20 module = `0.4` data = model-number ).
     result-zpl = label->render( ).
+  ENDMETHOD.
+
+  METHOD packing_slip.
+    DATA(pdf) = zabapdoc_cl_adoc_pdf=>create( ).
+    DATA(layout) = NEW zabapdoc_cl_adoc_pdf_layout( pdf ).
+    layout->set_font( font = pdf->font( ) size = 11 ).
+    layout->text( `Packing slip` )->text( |{ invoice-number } / { invoice-buyer-name }| ).
+    DATA rows TYPE zabapdoc_cl_adoc_pdf_layout=>ty_t_text_row.
+    LOOP AT invoice-t_line INTO DATA(item).
+      INSERT VALUE #( ( item-id ) ( item-name ) ( |{ item-quantity STYLE = SIMPLE } { item-unit }| ) ) INTO TABLE rows.
+    ENDLOOP.
+    layout->table_text( columns = VALUE #( ( title = `ID` ) ( title = `Item` ) ( title = `Quantity` ) ) rows = rows ).
+    layout->finish( ).
+    result = pdf->render( ).
+  ENDMETHOD.
+  METHOD print_set.
+    result = zabapdoc_cl_adoc_pdf=>assemble( sources = VALUE #(
+      ( content = files-pdf ) ( content = packing_slip( files-invoice ) ) ) stamp = stamp ).
   ENDMETHOD.
 ENDCLASS.
