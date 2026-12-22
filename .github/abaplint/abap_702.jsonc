@@ -1,0 +1,57 @@
+{
+  "global": {
+    "files": "/../../src/**/*.*"
+  },
+  "dependencies": [
+    {
+      "folder": "/../../deps/sap",
+      "files": "/src/**/*.*",
+      "url": "https://github.com/abapedia/steampunk-2305-api-intersect-702"
+    },
+    {
+      "url": "https://github.com/abap-documents/abap-einvoice",
+      "folder": "/../../deps/abap-einvoice",
+      "files": "/src/**/*.*"
+    },
+    {
+      "url": "https://github.com/abap-documents/abap-pdf",
+      "folder": "/../../deps/abap-pdf",
+      "files": "/src/**/*.*"
+    },
+    {
+      "url": "https://github.com/abap-documents/abap-docx",
+      "folder": "/../../deps/abap-docx",
+      "files": "/src/**/*.*"
+    },
+    {
+      "url": "https://github.com/abap-documents/abap-html",
+      "folder": "/../../deps/abap-html",
+      "files": "/src/**/*.*"
+    },
+    {
+      "url": "https://github.com/abap-documents/abap-label",
+      "folder": "/../../deps/abap-label",
+      "files": "/src/**/*.*"
+    },
+    {
+      "url": "https://github.com/abap-documents/abap-chart",
+      "folder": "/../../deps/abap-chart",
+      "files": "/src/**/*.*"
+    }
+  ],
+  "syntax": {
+    "version": "v702",
+    "errorNamespace": "."
+  },
+  "rules": {
+    "parser_error": true,
+    "check_syntax": true,
+    "unknown_types": true,
+    "uncaught_exception": true,
+    "downport": {
+      "tableExpressionNotFound": "ASSERT 1 = 0."
+    },
+    "mix_returning": true,
+    "parser_702_chaining": true
+  }
+}
