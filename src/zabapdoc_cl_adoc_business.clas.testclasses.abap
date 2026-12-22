@@ -32,3 +32,27 @@ CLASS ltcl_packing IMPLEMENTATION.
     cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_einv=>compare( expected = bundle-invoice actual = parsed ) ).
   ENDMETHOD.
 ENDCLASS.
+
+CLASS ltcl_process DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS roundtrip FOR TESTING.
+ENDCLASS.
+CLASS ltcl_process IMPLEMENTATION.
+  METHOD roundtrip.
+    DATA(inv) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    DATA(doc) = zabapdoc_cl_adoc_business=>from_invoice( inv ).
+    doc-items[ 1 ]-quantity = '1.50'.
+    DATA(files) = zabapdoc_cl_adoc_business=>compose( doc = doc base = inv brand = zabapdoc_cl_adoc_brand=>theme( `Modern` ) ).
+    cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_business=>verify( files ) ).
+    files-invoice-totals-gross_total = 1.
+    cl_abap_unit_assert=>assert_not_initial( zabapdoc_cl_adoc_business=>verify( files ) ).
+    doc-kind = 'QUOTE'.
+    files = zabapdoc_cl_adoc_business=>compose( doc ).
+    cl_abap_unit_assert=>assert_initial( files-xml ).
+    cl_abap_unit_assert=>assert_char_cp( act = files-html exp = `*Quotation*` ).
+    doc-kind = 'DELIVERY'.
+    files = zabapdoc_cl_adoc_business=>compose( doc ).
+    cl_abap_unit_assert=>assert_initial( files-word ).
+    cl_abap_unit_assert=>assert_not_initial( files-pdf ).
+  ENDMETHOD.
+ENDCLASS.
