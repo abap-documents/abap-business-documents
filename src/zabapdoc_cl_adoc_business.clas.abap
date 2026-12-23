@@ -1,5 +1,9 @@
 CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+    "! Derive a successor without mutating its predecessor. Empty result means invalid transition.
+    CLASS-METHODS successor IMPORTING source TYPE ty_document kind TYPE string number TYPE string
+      RETURNING VALUE(result) TYPE ty_document.
+
     TYPES: BEGIN OF ty_document,
              kind TYPE string, number TYPE string, reference TYPE string, currency TYPE string,
              issued TYPE d, due TYPE d, seller TYPE zabapdoc_cl_adoc_einv=>ty_s_party,
@@ -120,7 +124,17 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       doc->heading( heading ).
     ENDIF.
     DATA paragraphs TYPE string_table.
+    IF brand-header IS NOT INITIAL. INSERT brand-header INTO TABLE paragraphs. ENDIF.
     INSERT title INTO TABLE paragraphs.
+    IF heading IS NOT INITIAL.
+      INSERT model-seller-name INTO TABLE paragraphs.
+      INSERT |{ model-issue_date DATE = ISO } / { model-order_ref }| INTO TABLE paragraphs.
+      IF heading = 'Quotation'.
+        DATA(validity) = |Valid until { model-due_date DATE = ISO }|.
+        layout->text( validity ).
+        INSERT validity INTO TABLE paragraphs.
+      ENDIF.
+    ENDIF.
     DATA rows TYPE zabapdoc_cl_adoc_html=>ty_t_rows.
     TYPES: BEGIN OF ty_point,
              category TYPE string,
@@ -138,18 +152,30 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     result-svg = zabapdoc_cl_adoc_chart=>svg( data = points config = VALUE #(
       title = |Net by line / { model-currency }| type = `BAR` category = `CATEGORY`
       t_series = VALUE #( ( field = `AMOUNT` label = `Net` color = color ) ) ) ).
-    DATA(due) = |Amount due { total }|.
+    DATA(caption) = SWITCH string( heading
+      WHEN 'Quotation' THEN 'Quotation total'
+      WHEN 'Order confirmation' THEN 'Order total'
+      WHEN 'Purchase order' THEN 'Purchase total'
+      WHEN 'Pro forma invoice' THEN 'Indicative total'
+      WHEN 'Credit note' THEN 'Credit total'
+      WHEN 'Payment demand' OR 'Payment reminder' THEN 'Outstanding balance'
+      ELSE 'Amount due' ).
+    DATA(due) = |{ caption } { total }|.
     IF heading IS NOT INITIAL.
       DATA(summary) = |Net { model-totals-net_total NUMBER = RAW } / VAT { model-totals-vat_total NUMBER = RAW } { model-currency }|.
       layout->text( summary ).
       INSERT summary INTO TABLE paragraphs.
-      IF model-payment-terms IS NOT INITIAL. layout->text( model-payment-terms ). ENDIF.
+      IF model-payment-terms IS NOT INITIAL AND ( heading = 'Invoice' OR heading CP 'Payment*' ).
+        layout->text( model-payment-terms ).
+        INSERT model-payment-terms INTO TABLE paragraphs.
+      ENDIF.
     ENDIF.
     layout->text( due ).
     IF brand-footer IS NOT INITIAL. layout->text( brand-footer ). ENDIF.
     layout->finish( ).
     result-pdf = pdf->render( ).
     INSERT due INTO TABLE paragraphs.
+    IF brand-footer IS NOT INITIAL. INSERT brand-footer INTO TABLE paragraphs. ENDIF.
     LOOP AT paragraphs INTO DATA(part).
       part = replace( val = part sub = `&` with = `&amp;` occ = 0 ).
       part = replace( val = part sub = `<` with = `&lt;` occ = 0 ).
@@ -183,4 +209,23 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     result = zabapdoc_cl_adoc_pdf=>assemble( sources = VALUE #(
       ( content = files-pdf ) ( content = packing_slip( files-invoice ) ) ) stamp = stamp ).
   ENDMETHOD.
+
+  METHOD successor.
+    IF number IS INITIAL OR source-number IS INITIAL OR number = source-number. RETURN. ENDIF.
+    CASE source-kind.
+      WHEN 'QUOTE'. IF kind <> 'ORDER'. RETURN. ENDIF.
+      WHEN 'ORDER' OR 'PURCHASE'. IF kind <> 'DELIVERY' AND kind <> 'PROFORMA' AND kind <> 'INVOICE'. RETURN. ENDIF.
+      WHEN 'DELIVERY'. IF kind <> 'INVOICE' AND kind <> 'RETURN'. RETURN. ENDIF.
+      WHEN 'PROFORMA'. IF kind <> 'INVOICE'. RETURN. ENDIF.
+      WHEN 'INVOICE'. IF kind <> 'CREDIT' AND kind <> 'REMINDER'. RETURN. ENDIF.
+      WHEN 'REMINDER'. IF kind <> 'DUNNING'. RETURN. ENDIF.
+      WHEN OTHERS. RETURN.
+    ENDCASE.
+    result = source.
+    result-kind = kind.
+    result-reference = source-number.
+    result-number = number.
+    result-payment-remittance = number.
+  ENDMETHOD.
+
 ENDCLASS.

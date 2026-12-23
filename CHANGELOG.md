@@ -1,5 +1,9 @@
 # Changes
 
+## 0.4.0
+
+Derive linked documents with successor, label commercial totals by kind and include brand and reference text in Word. Review inherited dates and financial data before issue.
+
 ## 0.3.0
 
 Add typed document composition, optional design profiles and XML reconciliation. Existing render calls are supported.
