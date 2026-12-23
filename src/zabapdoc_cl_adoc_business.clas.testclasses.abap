@@ -94,3 +94,19 @@ CLASS ltcl_ledger IMPLEMENTATION.
       shipped = VALUE #( ( id = '1' quantity = 6 unit = 'C62' ) ) ) ).
   ENDMETHOD.
 ENDCLASS.
+
+CLASS ltcl_refs DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS refs FOR TESTING.
+ENDCLASS.
+CLASS ltcl_refs IMPLEMENTATION.
+  METHOD refs.
+    DATA source TYPE zabapdoc_cl_adoc_business=>ty_document.
+    source-kind = 'ORDER'. source-number = 'SO'. source-buyer_order = 'PO'.
+    DATA(delivery) = zabapdoc_cl_adoc_business=>successor( source = source kind = `DELIVERY` number = `D` ).
+    DATA(inv) = zabapdoc_cl_adoc_business=>successor( source = delivery kind = `INVOICE` number = `I` ).
+    cl_abap_unit_assert=>assert_equals( act = inv-sales_order exp = 'SO' ).
+    cl_abap_unit_assert=>assert_equals( act = inv-buyer_order exp = 'PO' ).
+    cl_abap_unit_assert=>assert_equals( act = inv-shipment exp = 'D' ).
+  ENDMETHOD.
+ENDCLASS.

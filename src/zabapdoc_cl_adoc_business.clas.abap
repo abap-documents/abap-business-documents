@@ -1,5 +1,7 @@
 CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+
+
     TYPES: BEGIN OF ty_tier,
              minimum TYPE zabapdoc_cl_adoc_einv=>ty_quantity,
              price TYPE zabapdoc_cl_adoc_einv=>ty_price,
@@ -27,7 +29,9 @@ CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING VALUE(result) TYPE ty_document.
 
     TYPES: BEGIN OF ty_document,
-             kind TYPE string, number TYPE string, reference TYPE string, currency TYPE string,
+             kind TYPE string, number TYPE string, reference TYPE string, buyer_order TYPE string, sales_order TYPE string, shipment TYPE string,
+             preceding TYPE zabapdoc_cl_adoc_einv=>ty_t_preceding, rounding TYPE zabapdoc_cl_adoc_einv=>ty_amount,
+             currency TYPE string,
              issued TYPE d, due TYPE d, seller TYPE zabapdoc_cl_adoc_einv=>ty_s_party,
              buyer TYPE zabapdoc_cl_adoc_einv=>ty_s_party,
              shipping TYPE zabapdoc_cl_adoc_einv=>ty_s_delivery,
@@ -67,7 +71,8 @@ ENDCLASS.
 
 CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
   METHOD from_invoice.
-    doc = VALUE #( kind = `INVOICE` number = invoice-number reference = invoice-order_ref currency = invoice-currency
+    doc = VALUE #( kind = `INVOICE` number = invoice-number buyer_order = invoice-order_ref sales_order = invoice-sales_order_ref
+      shipment = invoice-despatch_advice_ref preceding = invoice-t_preceding rounding = invoice-totals-rounding currency = invoice-currency
       issued = invoice-issue_date due = invoice-due_date seller = invoice-seller buyer = invoice-buyer
       shipping = invoice-delivery payment = invoice-payment items = invoice-t_line adjustments = invoice-t_allowance_charge
       notes = invoice-t_note attachments = invoice-t_attachment ).
@@ -76,7 +81,11 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
 
   METHOD compose.
     DATA(invoice) = base.
-    invoice-number = doc-number. invoice-currency = doc-currency. invoice-order_ref = doc-reference.
+    invoice-number = doc-number. invoice-currency = doc-currency. invoice-order_ref = doc-buyer_order.
+    invoice-sales_order_ref = doc-sales_order.
+    invoice-despatch_advice_ref = doc-shipment.
+    invoice-t_preceding = doc-preceding.
+    invoice-totals-rounding = doc-rounding.
     invoice-issue_date = doc-issued. invoice-due_date = doc-due.
     invoice-seller = doc-seller. invoice-buyer = doc-buyer. invoice-payment = doc-payment.
     invoice-delivery = doc-shipping. invoice-t_line = doc-items. invoice-t_note = doc-notes.
@@ -246,6 +255,12 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     result = source.
     result-kind = kind.
     result-reference = source-number.
+    CASE source-kind.
+      WHEN 'ORDER'. result-sales_order = source-number.
+      WHEN 'PURCHASE'. result-buyer_order = source-number.
+      WHEN 'DELIVERY'. result-shipment = source-number.
+      WHEN 'INVOICE'. APPEND VALUE #( number = source-number ) TO result-preceding.
+    ENDCASE.
     result-number = number.
     result-payment-remittance = number.
   ENDMETHOD.
@@ -288,5 +303,6 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       CLEAR balance-outstanding.
     ENDIF.
   ENDMETHOD.
+
 
 ENDCLASS.

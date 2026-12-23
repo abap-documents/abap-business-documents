@@ -1,5 +1,9 @@
 # Changes
 
+## 0.6.0
+
+Separate buyer orders, sales orders, dispatch and preceding invoices. Preserve payable rounding. Migration: set buyer_order explicitly instead of using reference for a purchase order.
+
 ## 0.5.0
 
 Calculate remaining quantities by line and unit, select volume prices and reconcile receipts, credits and excess payments.
