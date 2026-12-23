@@ -56,3 +56,20 @@ CLASS ltcl_process IMPLEMENTATION.
     cl_abap_unit_assert=>assert_not_initial( files-pdf ).
   ENDMETHOD.
 ENDCLASS.
+
+CLASS ltcl_successor DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS successor FOR TESTING.
+ENDCLASS.
+CLASS ltcl_successor IMPLEMENTATION.
+  METHOD successor.
+    DATA(src) = zabapdoc_cl_adoc_business=>from_invoice( zabapdoc_cl_adoc_einv_demo=>invoice( ) ).
+    src-kind = 'QUOTE'.
+    DATA(next_doc) = zabapdoc_cl_adoc_business=>successor( source = src kind = 'ORDER' number = 'SO-19' ).
+    cl_abap_unit_assert=>assert_equals( act = next_doc-reference exp = src-number ).
+    cl_abap_unit_assert=>assert_equals( act = next_doc-items exp = src-items ).
+    cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_business=>successor( source = src kind = 'CREDIT' number = 'C1' ) ).
+    DATA(out) = zabapdoc_cl_adoc_business=>compose( src ).
+    cl_abap_unit_assert=>assert_true( xsdbool( out-html CS 'Quotation total' ) ).
+  ENDMETHOD.
+ENDCLASS.
