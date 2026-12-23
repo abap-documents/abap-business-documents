@@ -1,5 +1,27 @@
 CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
+    TYPES: BEGIN OF ty_tier,
+             minimum TYPE zabapdoc_cl_adoc_einv=>ty_quantity,
+             price TYPE zabapdoc_cl_adoc_einv=>ty_price,
+           END OF ty_tier,
+           ty_tiers TYPE SORTED TABLE OF ty_tier WITH UNIQUE KEY minimum,
+           BEGIN OF ty_balance,
+             valid TYPE abap_bool,
+             outstanding TYPE zabapdoc_cl_adoc_einv=>ty_amount,
+             credit TYPE zabapdoc_cl_adoc_einv=>ty_amount,
+           END OF ty_balance.
+    "! The highest qualifying volume tier applies to every unit before the percentage reduction.
+    CLASS-METHODS price_for IMPORTING quantity TYPE zabapdoc_cl_adoc_einv=>ty_quantity
+      tiers TYPE ty_tiers discount TYPE zabapdoc_cl_adoc_einv=>ty_percent DEFAULT 0
+      RETURNING VALUE(price) TYPE zabapdoc_cl_adoc_einv=>ty_price.
+    "! Subtract posted shipments from the original quantities. Invalid input returns an initial document.
+    CLASS-METHODS remaining IMPORTING source TYPE ty_document shipped TYPE zabapdoc_cl_adoc_einv=>ty_t_line
+      RETURNING VALUE(result) TYPE ty_document.
+    "! Apply receipts and credits without converting excess payment to a negative receivable.
+    CLASS-METHODS settle IMPORTING total TYPE zabapdoc_cl_adoc_einv=>ty_amount
+      paid TYPE zabapdoc_cl_adoc_einv=>ty_amount credited TYPE zabapdoc_cl_adoc_einv=>ty_amount DEFAULT 0
+      RETURNING VALUE(balance) TYPE ty_balance.
+
     "! Derive a successor without mutating its predecessor. Empty result means invalid transition.
     CLASS-METHODS successor IMPORTING source TYPE ty_document kind TYPE string number TYPE string
       RETURNING VALUE(result) TYPE ty_document.
@@ -226,6 +248,45 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     result-reference = source-number.
     result-number = number.
     result-payment-remittance = number.
+  ENDMETHOD.
+
+
+  METHOD price_for.
+    IF quantity <= 0 OR discount < 0 OR discount > 100. RETURN. ENDIF.
+    LOOP AT tiers INTO DATA(tier).
+      IF tier-minimum > quantity. EXIT. ENDIF.
+      IF tier-price < 0 OR tier-minimum < 0. CLEAR price. RETURN. ENDIF.
+      price = tier-price * ( 100 - discount ) / 100.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD remaining.
+    DATA(work) = source.
+    DATA ids TYPE SORTED TABLE OF string WITH UNIQUE KEY table_line.
+    LOOP AT work-items ASSIGNING FIELD-SYMBOL(<line>).
+      IF <line>-id IS INITIAL OR <line>-quantity <= 0. RETURN. ENDIF.
+      INSERT <line>-id INTO TABLE ids.
+      IF sy-subrc <> 0. RETURN. ENDIF.
+    ENDLOOP.
+    LOOP AT shipped INTO DATA(part).
+      READ TABLE work-items ASSIGNING <line> WITH KEY id = part-id.
+      IF sy-subrc <> 0. RETURN. ENDIF.
+      IF part-unit <> <line>-unit OR part-quantity <= 0 OR part-quantity > <line>-quantity. RETURN. ENDIF.
+      <line>-quantity = <line>-quantity - part-quantity.
+      CLEAR <line>-net_amount.
+    ENDLOOP.
+    DELETE work-items WHERE quantity = 0.
+    result = work.
+  ENDMETHOD.
+
+  METHOD settle.
+    IF total < 0 OR paid < 0 OR credited < 0. RETURN. ENDIF.
+    balance-valid = abap_true.
+    balance-outstanding = total - paid - credited.
+    IF balance-outstanding < 0.
+      balance-credit = 0 - balance-outstanding.
+      CLEAR balance-outstanding.
+    ENDIF.
   ENDMETHOD.
 
 ENDCLASS.

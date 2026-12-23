@@ -46,3 +46,9 @@ doc-kind = 'ORDER'.
 DATA(files) = zabapdoc_cl_adoc_business=>compose(
   doc = doc base = base brand = zabapdoc_cl_adoc_brand=>theme( `Modern` ) ).
 ```
+
+## Order balances
+
+Pass cumulative posted shipments from one order to `remaining`. Match line IDs and units. An empty number signals invalid data for a numbered order. A valid number with no lines indicates completion. Reprice the remaining quantities and allocate fixed allowances before billing. The host owns transaction locking, currency consistency and the posting ledger.
+
+Use `price_for` with a sorted schedule starting at zero. A missing tier or invalid input returns zero, so validate the schedule separately before accepting a free item. Pass gross amounts in a single currency to `settle`. Check the valid flag before using outstanding or credit.
