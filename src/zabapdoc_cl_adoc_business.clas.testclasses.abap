@@ -73,3 +73,24 @@ CLASS ltcl_successor IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( out-html CS 'Quotation total' ) ).
   ENDMETHOD.
 ENDCLASS.
+
+CLASS ltcl_ledger DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS ledger FOR TESTING.
+ENDCLASS.
+CLASS ltcl_ledger IMPLEMENTATION.
+  METHOD ledger.
+    DATA(price) = zabapdoc_cl_adoc_business=>price_for( quantity = 10 discount = 5
+      tiers = VALUE #( ( minimum = 1 price = 100 ) ( minimum = 10 price = 80 ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = price exp = 76 ).
+    DATA(balance) = zabapdoc_cl_adoc_business=>settle( total = 100 paid = 90 credited = 15 ).
+    cl_abap_unit_assert=>assert_equals( act = balance-credit exp = 5 ).
+    DATA(src) = VALUE zabapdoc_cl_adoc_business=>ty_document( number = 'S1'
+      items = VALUE #( ( id = '1' quantity = 5 unit = 'C62' ) ) ).
+    DATA(rest) = zabapdoc_cl_adoc_business=>remaining( source = src
+      shipped = VALUE #( ( id = '1' quantity = 2 unit = 'C62' ) ( id = '1' quantity = 1 unit = 'C62' ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = rest-items[ 1 ]-quantity exp = 2 ).
+    cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_business=>remaining( source = src
+      shipped = VALUE #( ( id = '1' quantity = 6 unit = 'C62' ) ) ) ).
+  ENDMETHOD.
+ENDCLASS.
