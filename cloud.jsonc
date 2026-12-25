@@ -37,11 +37,6 @@
       "url": "https://github.com/abap-documents/abap-chart",
       "folder": "/deps/abap-chart",
       "files": "/src/**/*.*"
-    },
-    {
-      "url": "https://github.com/abap-documents/abap-templates",
-      "folder": "/deps/abap-templates",
-      "files": "/src/**/*.*"
     }
   ],
   "syntax": {

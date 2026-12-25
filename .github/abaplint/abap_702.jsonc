@@ -43,12 +43,6 @@
       "folder": "/../../deps/abap-chart-702",
       "files": "/src/**/*.*",
       "branch": "702"
-    },
-    {
-      "url": "https://github.com/abap-documents/abap-templates",
-      "folder": "/../../deps/abap-templates-702",
-      "files": "/src/**/*.*",
-      "branch": "702"
     }
   ],
   "syntax": {
