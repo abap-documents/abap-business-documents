@@ -4,9 +4,9 @@ Business document set.
 
 ## Installation
 
-Install [abap-templates](https://github.com/abap-documents/abap-templates) at 0.1.0 before this package. The template API is included for custom correspondence in the same runtime.
+From 0.7 four small classes are part of this package: the brand profiles (`zabapdoc_cl_adoc_brand`), the cross-format checks (`zabapdoc_cl_adoc_checks`), the remaining-quantity check of the document flow (`zabapdoc_cl_adoc_flow`) and the layout block check (`zabapdoc_cl_adoc_layout`). They came from abap-branding, abap-document-checks, abap-document-flow and abap-layout, which are no longer needed. If any of those is installed in its own package, uninstall it before pulling 0.7, so that each class belongs to one package only. The class names and their methods are unchanged, so calling code stays as it is.
 
-From 0.7 the brand profiles (`zabapdoc_cl_adoc_brand`) and the cross-format checks (`zabapdoc_cl_adoc_checks`) are part of this package. They came from abap-branding and abap-document-checks, which are no longer needed. If those two are installed in their own packages, uninstall them before pulling 0.7, so that each class belongs to one package only. The class names and their methods are unchanged, so calling code stays as it is.
+abap-templates is no longer a dependency: this package never called it. Its class moves to [abap-textblocks](https://github.com/abap-documents/abap-textblocks); install that for template resolution.
 
 Install these dependencies with abapGit first. Use matching 702 branches on older systems.
 
@@ -62,3 +62,11 @@ Start a profile with `zabapdoc_cl_adoc_brand=>theme( 'Modern' )`. Choose Classic
 ## Cross-format checks
 
 Compare normalized business values extracted independently from each priced document with `zabapdoc_cl_adoc_checks=>compare`. Supply two-decimal net, tax and gross amounts before settlements. Use separate checks for price-free packing slips and labels. E identifies a blocking mismatch and W an unknown byte count. This API consumes extracted records. Use the individual format libraries for parsing and independent validators for conformance.
+
+## Document flow
+
+Check the remaining quantity for each source and line with `zabapdoc_cl_adoc_flow=>balance` before posting. Pass the source document, the line, its capacity and the moves already recorded. The result is invalid when a move repeats a document, exceeds what is left or has no positive quantity. The caller owns locking, persistence and authorization.
+
+## Layout blocks
+
+Validate ordered heading, paragraph, header and row blocks with `zabapdoc_cl_adoc_layout=>valid` before rendering. A header starts a table with one to eight columns, and each following row needs the same number of cells.
