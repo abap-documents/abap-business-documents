@@ -1,8 +1,18 @@
 CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS outputs FOR TESTING.
+    METHODS word_special_characters FOR TESTING.
 ENDCLASS.
 CLASS ltcl_test IMPLEMENTATION.
+  METHOD word_special_characters.
+    " the Word document shows a name as it is: abap-docx escapes the text of a paragraph itself
+    DATA(invoice) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    invoice-buyer-name = `Smith & Sons <Ltd>`.
+    DATA(bundle) = zabapdoc_cl_adoc_business=>render( invoice ).
+    DATA(text) = zabapdoc_cl_adoc_docx=>read( bundle-word )->text( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( text CS `Smith & Sons <Ltd>` ) ).
+    cl_abap_unit_assert=>assert_false( xsdbool( text CS `&amp;` OR text CS `&lt;` ) ).
+  ENDMETHOD.
   METHOD outputs.
     DATA(invoice) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
     invoice-number = `BIZ123`.

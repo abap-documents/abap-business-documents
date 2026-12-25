@@ -208,9 +208,7 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     INSERT due INTO TABLE paragraphs.
     IF brand-footer IS NOT INITIAL. INSERT brand-footer INTO TABLE paragraphs. ENDIF.
     LOOP AT paragraphs INTO DATA(part).
-      part = replace( val = part sub = `&` with = `&amp;` occ = 0 ).
-      part = replace( val = part sub = `<` with = `&lt;` occ = 0 ).
-      part = replace( val = part sub = `>` with = `&gt;` occ = 0 ).
+      " as it is: abap-docx escapes the text of a paragraph itself
       doc->paragraph( part ).
     ENDLOOP.
     result-word = doc->render( ).
