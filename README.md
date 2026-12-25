@@ -4,7 +4,9 @@ Business document set.
 
 ## Installation
 
-From 0.3 install [abap-branding](https://github.com/abap-documents/abap-branding), [abap-templates](https://github.com/abap-documents/abap-templates) and [abap-document-checks](https://github.com/abap-documents/abap-document-checks) at 0.1.0 before this package. The template API is included for custom correspondence in the same runtime.
+Install [abap-templates](https://github.com/abap-documents/abap-templates) at 0.1.0 before this package. The template API is included for custom correspondence in the same runtime.
+
+From 0.7 the brand profiles (`zabapdoc_cl_adoc_brand`) and the cross-format checks (`zabapdoc_cl_adoc_checks`) are part of this package. They came from abap-branding and abap-document-checks, which are no longer needed. If those two are installed in their own packages, uninstall them before pulling 0.7, so that each class belongs to one package only. The class names and their methods are unchanged, so calling code stays as it is.
 
 Install these dependencies with abapGit first. Use matching 702 branches on older systems.
 
@@ -52,3 +54,11 @@ DATA(files) = zabapdoc_cl_adoc_business=>compose(
 Pass cumulative posted shipments from one order to `remaining`. Match line IDs and units. An empty number signals invalid data for a numbered order. A valid number with no lines indicates completion. Reprice the remaining quantities and allocate fixed allowances before billing. The host owns transaction locking, currency consistency and the posting ledger.
 
 Use `price_for` with a sorted schedule starting at zero. A missing tier or invalid input returns zero, so validate the schedule separately before accepting a free item. Pass gross amounts in a single currency to `settle`. Check the valid flag before using outstanding or credit.
+
+## Brand profiles
+
+Start a profile with `zabapdoc_cl_adoc_brand=>theme( 'Modern' )`. Choose Classic, Modern, Industrial, Minimal or Corporate. Validate after editing with `valid`. Margins are millimeters, type size is in points. Logo bytes are opaque. Decode and verify the image before layout. Map the profile to the available fonts of your renderer. [Edit a design](https://abap-documents.github.io/app-branding-editor/).
+
+## Cross-format checks
+
+Compare normalized business values extracted independently from each priced document with `zabapdoc_cl_adoc_checks=>compare`. Supply two-decimal net, tax and gross amounts before settlements. Use separate checks for price-free packing slips and labels. E identifies a blocking mismatch and W an unknown byte count. This API consumes extracted records. Use the individual format libraries for parsing and independent validators for conformance.
