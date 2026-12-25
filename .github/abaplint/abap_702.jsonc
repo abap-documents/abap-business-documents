@@ -45,20 +45,8 @@
       "branch": "702"
     },
     {
-      "url": "https://github.com/abap-documents/abap-branding",
-      "folder": "/../../deps/abap-branding-702",
-      "files": "/src/**/*.*",
-      "branch": "702"
-    },
-    {
       "url": "https://github.com/abap-documents/abap-templates",
       "folder": "/../../deps/abap-templates-702",
-      "files": "/src/**/*.*",
-      "branch": "702"
-    },
-    {
-      "url": "https://github.com/abap-documents/abap-document-checks",
-      "folder": "/../../deps/abap-document-checks-702",
       "files": "/src/**/*.*",
       "branch": "702"
     }
