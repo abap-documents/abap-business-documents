@@ -1,5 +1,15 @@
 # Changes
 
+## 0.7.1
+
+Fix the total of a quotation, an order confirmation, a purchase order, a pro forma invoice and a credit note with an amount paid in advance. `Order total` and the like showed what was still open, so it did not match the net amount and the VAT above it. They show what the document is worth: net amount, VAT and rounding. `Amount due` of an invoice and `Outstanding balance` of a reminder or a demand stay what is still to be paid.
+
+Fix `remaining` for an allowance or charge of a line given by base amount and percentage of which nothing is left. It stayed with an amount of zero, and `calculate` made a cent of it again, so the partial invoices did not add up to the order. It is removed.
+
+Write a quantity with the decimals it needs in every output. How many zeros followed (`2` or `2.000000`) depended on the system.
+
+Fix a line break or a tab in the name of an item on a packing slip, delivery note and return note. It printed as `?`; it is a blank now.
+
 ## 0.7.0
 
 Include the brand profiles, the cross-format checks, the document flow balance and the layout block check: `zabapdoc_cl_adoc_brand`, `zabapdoc_cl_adoc_checks`, `zabapdoc_cl_adoc_flow` and `zabapdoc_cl_adoc_layout` move here unchanged from abap-branding 0.1.0, abap-document-checks 0.1.0, abap-document-flow 0.1.0 and abap-layout 0.2.0. abap-templates is no longer a dependency. Migration: remove those four packages before pulling this release. Calling code needs no change.

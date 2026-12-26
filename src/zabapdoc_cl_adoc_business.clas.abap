@@ -141,6 +141,13 @@ CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(result) TYPE string.
 
+    "! A quantity with the decimals it needs: 2, 2.5
+    CLASS-METHODS quantity_text
+      IMPORTING
+        quantity      TYPE zabapdoc_cl_adoc_einv=>ty_quantity
+      RETURNING
+        VALUE(result) TYPE string.
+
     "! A text for abap-docx whose tags are text, not markup.
     CLASS-METHODS literal
       IMPORTING
@@ -301,7 +308,6 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       result-xml = zabapdoc_cl_adoc_einv=>write( invoice = model profile = zabapdoc_cl_adoc_einv=>profiles-xrechnung ).
     ENDIF.
     DATA(title) = |{ model-number } / { model-buyer-name }|.
-    DATA(total) = |{ model-totals-due DECIMALS = 2 NUMBER = RAW } { model-currency }|.
     DATA(pdf) = zabapdoc_cl_adoc_pdf=>create( ).
     DATA(layout) = NEW zabapdoc_cl_adoc_pdf_layout( pdf ).
     layout->set_font( font = pdf->font( ) size = 11 ).
@@ -342,7 +348,7 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     ENDIF.
     LOOP AT model-t_line INTO DATA(item).
       DATA(amount) = |{ item-net_amount DECIMALS = 2 NUMBER = RAW } { model-currency }|.
-      DATA(line) = |{ item-id }  { item-name } x { item-quantity STYLE = SIMPLE }  { amount }|.
+      DATA(line) = |{ item-id }  { item-name } x { quantity_text( item-quantity ) }  { amount }|.
       layout->text( line ).
       INSERT line INTO TABLE paragraphs.
       INSERT VALUE #( label = item-name value = amount ) INTO TABLE rows.
@@ -359,7 +365,12 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       WHEN 'Credit note' THEN 'Credit total'
       WHEN 'Payment demand' OR 'Payment reminder' THEN 'Outstanding balance'
       ELSE 'Amount due' ).
-    DATA(due) = |{ caption } { total }|.
+    " a total is what the document is worth; what is still open of it is for the other two
+    DATA(sum) = model-totals-due.
+    IF caption CP `*total`.
+      sum = sum + model-totals-paid.
+    ENDIF.
+    DATA(due) = |{ caption } { sum DECIMALS = 2 NUMBER = RAW } { model-currency }|.
     IF heading IS NOT INITIAL.
       DATA(summary) = |Net { model-totals-net_total NUMBER = RAW } / VAT { model-totals-vat_total NUMBER = RAW } |
         && model-currency.
@@ -409,6 +420,12 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     ENDIF.
   ENDMETHOD.
 
+  METHOD quantity_text.
+    result = |{ quantity NUMBER = RAW DECIMALS = 6 }|.
+    result = shift_right( val = result sub = `0` ).
+    result = shift_right( val = result sub = `.` ).
+  ENDMETHOD.
+
   METHOD literal.
     " abap-docx escapes &, < and > itself, but reads <b> or <br> as markup. An empty tag
     " after each < separates it from what follows: neither is a tag any more
@@ -422,7 +439,10 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     layout->set_font( font = pdf->font( ) size = 11 ).
     layout->text( heading )->text( |{ invoice-number } / { invoice-buyer-name }| ).
     LOOP AT invoice-t_line INTO DATA(item).
-      INSERT VALUE #( ( item-id ) ( item-name ) ( |{ item-quantity STYLE = SIMPLE } { item-unit }| ) ) INTO TABLE rows.
+      " a cell of the table is one text: a line break or a tab has no glyph
+      DATA(name) = replace( val = item-name sub = |\r\n| with = ` ` occ = 0 ).
+      name = translate( val = name from = |\r\n\t| to = `   ` ).
+      INSERT VALUE #( ( item-id ) ( name ) ( |{ quantity_text( item-quantity ) } { item-unit }| ) ) INTO TABLE rows.
     ENDLOOP.
     layout->table_text( columns = VALUE #( ( title = `ID` ) ( title = `Item` ) ( title = `Quantity` ) ) rows = rows ).
     layout->finish( ).
@@ -572,6 +592,8 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
         <part>-amount = share_left( amount = <part>-amount left = <line>-quantity whole = old-quantity ).
         <part>-base_amount = share_left( amount = <part>-base_amount left = <line>-quantity whole = old-quantity ).
       ENDLOOP.
+      " calculate( ) would make an amount again of the base and the percentage
+      DELETE <line>-t_allowance_charge WHERE amount = 0.
     ENDLOOP.
     DATA(after) = zabapdoc_cl_adoc_einv=>calculate( VALUE #( t_line = work-items ) ).
     work-adjustments = before-t_allowance_charge.

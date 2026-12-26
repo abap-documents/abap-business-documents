@@ -7,6 +7,8 @@ CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
     METHODS missing_reference FOR TESTING.
     METHODS header_of_every_brand FOR TESTING.
     METHODS self_billed_credit FOR TESTING.
+    METHODS total_of_a_paid_order FOR TESTING.
+    METHODS quantity_text FOR TESTING.
 ENDCLASS.
 CLASS ltcl_test IMPLEMENTATION.
   METHOD word_special_characters.
@@ -74,6 +76,39 @@ CLASS ltcl_test IMPLEMENTATION.
     cl_abap_unit_assert=>assert_true( xsdbool( xstrlen( branded-pdf ) > xstrlen( plain-pdf ) ) ).
   ENDMETHOD.
 
+  METHOD total_of_a_paid_order.
+    " what the document is worth: net amount, VAT and rounding, whatever was paid in advance
+    DATA(inv) = zabapdoc_cl_adoc_einv=>calculate( zabapdoc_cl_adoc_einv_demo=>invoice( ) ).
+    inv-totals-paid = 100.
+    inv-totals-rounding = `0.02`.
+    DATA(doc) = zabapdoc_cl_adoc_business=>from_invoice( inv ).
+    DATA(total) = |{ inv-totals-gross_total + inv-totals-rounding NUMBER = RAW DECIMALS = 2 } EUR|.
+    DATA(open) = |{ inv-totals-gross_total + inv-totals-rounding - 100 NUMBER = RAW DECIMALS = 2 } EUR|.
+    LOOP AT VALUE string_table( ( `QUOTE` ) ( `ORDER` ) ( `PURCHASE` ) ( `PROFORMA` ) ( `CREDIT` ) ) INTO DATA(kind).
+      doc-kind = kind.
+      DATA(files) = zabapdoc_cl_adoc_business=>compose( doc = doc base = inv ).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( files-html CS |total { total }| ) msg = kind ).
+      cl_abap_unit_assert=>assert_equals( act = files-invoice-totals-paid exp = 100 msg = kind ).
+    ENDLOOP.
+    doc-kind = `INVOICE`.
+    files = zabapdoc_cl_adoc_business=>compose( doc = doc base = inv ).
+    cl_abap_unit_assert=>assert_true( xsdbool( files-html CS |Amount due { open }| ) ).
+    doc-kind = `REMINDER`.
+    files = zabapdoc_cl_adoc_business=>compose( doc = doc base = inv ).
+    cl_abap_unit_assert=>assert_true( xsdbool( files-html CS |Outstanding balance { open }| ) ).
+  ENDMETHOD.
+
+  METHOD quantity_text.
+    " a quantity has 6 decimals, a document shows those it needs
+    DATA(inv) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    inv-t_line[ 1 ]-quantity = 20.
+    inv-t_line[ 2 ]-quantity = `2.5`.
+    DATA(files) = zabapdoc_cl_adoc_business=>render( inv ).
+    DATA(body) = zabapdoc_cl_adoc_docx=>read( files-word )->text( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( body CS ` x 20  ` ) ).
+    cl_abap_unit_assert=>assert_true( xsdbool( body CS ` x 2.5  ` ) ).
+  ENDMETHOD.
+
   METHOD self_billed_credit.
     DATA(invoice) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
     invoice-type_code = `381`.
@@ -100,8 +135,18 @@ ENDCLASS.
 CLASS ltcl_packing DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS packing FOR TESTING.
+    METHODS packing_line_break FOR TESTING.
 ENDCLASS.
 CLASS ltcl_packing IMPLEMENTATION.
+  METHOD packing_line_break.
+    " a line break or a tab in a name is a blank in the table, not a character without a glyph
+    DATA(inv) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    inv-t_line[ 1 ]-name = |Pump\r\ncast iron\tDN 50\nblue|.
+    DATA(slip) = zabapdoc_cl_adoc_business=>packing_slip( inv ).
+    inv-t_line[ 1 ]-name = `Pump cast iron DN 50 blue`.
+    cl_abap_unit_assert=>assert_equals( act = slip exp = zabapdoc_cl_adoc_business=>packing_slip( inv ) ).
+  ENDMETHOD.
+
   METHOD packing.
     DATA(bundle) = zabapdoc_cl_adoc_business=>render( zabapdoc_cl_adoc_einv_demo=>invoice( ) ).
     DATA(bytes) = zabapdoc_cl_adoc_business=>print_set( files = bundle stamp = `COPY` ).
@@ -255,6 +300,7 @@ CLASS ltcl_ledger DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLES
     METHODS ledger FOR TESTING.
     METHODS whole_schedule FOR TESTING.
     METHODS line_allowance FOR TESTING.
+    METHODS small_allowance FOR TESTING.
     METHODS document_amounts FOR TESTING.
     METHODS nothing_shipped FOR TESTING.
     DATA order TYPE zabapdoc_cl_adoc_business=>ty_document.
@@ -321,6 +367,18 @@ CLASS ltcl_ledger IMPLEMENTATION.
       source  = order
       shipped = VALUE #( ( id = `1` quantity = 1 unit = `C62` ) ) ).
     cl_abap_unit_assert=>assert_equals( act = rest-items[ 1 ]-t_allowance_charge[ 1 ]-amount exp = 20 ).
+  ENDMETHOD.
+
+  METHOD small_allowance.
+    " nothing is left of an allowance of 0.01: its base and percentage alone would bring it back
+    order-items = VALUE #( ( id = `1` name = `Part` quantity = 2 unit = `C62` net_price = 1
+      vat_category = `S` vat_rate = 19 t_allowance_charge = VALUE #( ( base_amount = `0.10` percent = 10 ) ) ) ).
+    CLEAR order-adjustments.
+    DATA(rest) = zabapdoc_cl_adoc_business=>remaining(
+      source  = order
+      shipped = VALUE #( ( id = `1` quantity = 1 unit = `C62` ) ) ).
+    DATA(inv) = zabapdoc_cl_adoc_einv=>calculate( VALUE #( t_line = rest-items ) ).
+    cl_abap_unit_assert=>assert_equals( act = inv-totals-line_total exp = 1 ).
   ENDMETHOD.
 
   METHOD document_amounts.
