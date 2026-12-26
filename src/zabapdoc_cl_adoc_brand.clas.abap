@@ -52,7 +52,12 @@ CLASS zabapdoc_cl_adoc_brand IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD theme.
-    profile = VALUE #( name = name font = `Arial` size = 11 margin = 18 table_style = `lined` ).
+    CLEAR profile.
+    profile-name = name.
+    profile-font = `Arial`.
+    profile-size = 11.
+    profile-margin = 18.
+    profile-table_style = `lined`.
     CASE name.
       WHEN 'Classic'.
         profile-primary = '#243653'.

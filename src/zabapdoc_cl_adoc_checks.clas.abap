@@ -10,13 +10,13 @@ CLASS zabapdoc_cl_adoc_checks DEFINITION PUBLIC FINAL CREATE PUBLIC.
              positions TYPE i,
              bytes     TYPE i,
            END OF ty_record,
-           ty_records TYPE STANDARD TABLE OF ty_record WITH EMPTY KEY,
+           ty_records TYPE STANDARD TABLE OF ty_record WITH DEFAULT KEY,
            BEGIN OF ty_issue,
              format   TYPE string,
              severity TYPE string,
              code     TYPE string,
            END OF ty_issue,
-           ty_issues TYPE STANDARD TABLE OF ty_issue WITH EMPTY KEY.
+           ty_issues TYPE STANDARD TABLE OF ty_issue WITH DEFAULT KEY.
 
     "! Compare the values of documents with a reference: E is a blocking mismatch, W an unknown byte count.
     CLASS-METHODS compare
@@ -31,30 +31,69 @@ ENDCLASS.
 CLASS zabapdoc_cl_adoc_checks IMPLEMENTATION.
   METHOD compare.
     IF documents IS INITIAL.
-      INSERT VALUE #( severity = `E` code = `NO_DOCUMENTS` ) INTO TABLE issues.
+      DATA temp20 TYPE zabapdoc_cl_adoc_checks=>ty_issue.
+      CLEAR temp20.
+      temp20-severity = `E`.
+      temp20-code = `NO_DOCUMENTS`.
+      INSERT temp20 INTO TABLE issues.
     ENDIF.
     IF reference-number IS INITIAL OR reference-currency IS INITIAL OR reference-positions <= 0
         OR reference-net + reference-tax <> reference-gross.
-      INSERT VALUE #( severity = `E` code = `REFERENCE` ) INTO TABLE issues.
+      DATA temp21 TYPE zabapdoc_cl_adoc_checks=>ty_issue.
+      CLEAR temp21.
+      temp21-severity = `E`.
+      temp21-code = `REFERENCE`.
+      INSERT temp21 INTO TABLE issues.
     ENDIF.
-    LOOP AT documents INTO DATA(item).
+    DATA item LIKE LINE OF documents.
+    LOOP AT documents INTO item.
       IF item-format IS INITIAL OR item-number IS INITIAL OR item-number <> reference-number.
-        INSERT VALUE #( format = item-format severity = `E` code = `IDENTITY` ) INTO TABLE issues.
+        DATA temp22 TYPE zabapdoc_cl_adoc_checks=>ty_issue.
+        CLEAR temp22.
+        temp22-format = item-format.
+        temp22-severity = `E`.
+        temp22-code = `IDENTITY`.
+        INSERT temp22 INTO TABLE issues.
       ENDIF.
       IF item-currency <> reference-currency.
-        INSERT VALUE #( format = item-format severity = `E` code = `CURRENCY` ) INTO TABLE issues.
+        DATA temp23 TYPE zabapdoc_cl_adoc_checks=>ty_issue.
+        CLEAR temp23.
+        temp23-format = item-format.
+        temp23-severity = `E`.
+        temp23-code = `CURRENCY`.
+        INSERT temp23 INTO TABLE issues.
       ENDIF.
       IF item-net + item-tax <> item-gross OR item-gross <> reference-gross
           OR item-net <> reference-net OR item-tax <> reference-tax.
-        INSERT VALUE #( format = item-format severity = `E` code = `TOTALS` ) INTO TABLE issues.
+        DATA temp24 TYPE zabapdoc_cl_adoc_checks=>ty_issue.
+        CLEAR temp24.
+        temp24-format = item-format.
+        temp24-severity = `E`.
+        temp24-code = `TOTALS`.
+        INSERT temp24 INTO TABLE issues.
       ENDIF.
       IF item-positions <> reference-positions.
-        INSERT VALUE #( format = item-format severity = `E` code = `POSITIONS` ) INTO TABLE issues.
+        DATA temp25 TYPE zabapdoc_cl_adoc_checks=>ty_issue.
+        CLEAR temp25.
+        temp25-format = item-format.
+        temp25-severity = `E`.
+        temp25-code = `POSITIONS`.
+        INSERT temp25 INTO TABLE issues.
       ENDIF.
       IF item-bytes > max_bytes OR item-bytes < 0.
-        INSERT VALUE #( format = item-format severity = `E` code = `SIZE` ) INTO TABLE issues.
+        DATA temp26 TYPE zabapdoc_cl_adoc_checks=>ty_issue.
+        CLEAR temp26.
+        temp26-format = item-format.
+        temp26-severity = `E`.
+        temp26-code = `SIZE`.
+        INSERT temp26 INTO TABLE issues.
       ELSEIF item-bytes = 0.
-        INSERT VALUE #( format = item-format severity = `W` code = `UNKNOWN_SIZE` ) INTO TABLE issues.
+        DATA temp27 TYPE zabapdoc_cl_adoc_checks=>ty_issue.
+        CLEAR temp27.
+        temp27-format = item-format.
+        temp27-severity = `W`.
+        temp27-code = `UNKNOWN_SIZE`.
+        INSERT temp27 INTO TABLE issues.
       ENDIF.
     ENDLOOP.
   ENDMETHOD.
