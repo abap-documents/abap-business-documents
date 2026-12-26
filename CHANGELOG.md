@@ -8,6 +8,8 @@ Fix the Word document of `render` and `compose`: a text with `&`, `<` or `>` (a 
 
 Fix the quotation without a validity date: with an empty `due` the PDF and the Word document said `Valid until 0000-00-00`. The line is left out now.
 
+Build against abap-pdf 0.11.0, abap-einvoice 0.7.0, abap-docx, abap-label and abap-chart 0.6.1 and abap-html 0.3.0. Pull these versions with this one.
+
 ## 0.6.0
 
 Separate buyer orders, sales orders, dispatch and preceding invoices. Preserve payable rounding. Migration: set buyer_order explicitly instead of using reference for a purchase order.
