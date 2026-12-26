@@ -2,6 +2,7 @@ CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS outputs FOR TESTING.
     METHODS word_special_characters FOR TESTING.
+    METHODS quotation_validity FOR TESTING.
 ENDCLASS.
 CLASS ltcl_test IMPLEMENTATION.
   METHOD word_special_characters.
@@ -12,6 +13,17 @@ CLASS ltcl_test IMPLEMENTATION.
     DATA(text) = zabapdoc_cl_adoc_docx=>read( bundle-word )->text( ).
     cl_abap_unit_assert=>assert_true( xsdbool( text CS `Smith & Sons <Ltd>` ) ).
     cl_abap_unit_assert=>assert_false( xsdbool( text CS `&amp;` OR text CS `&lt;` ) ).
+  ENDMETHOD.
+  METHOD quotation_validity.
+    " a quotation names its validity date - and no date when it has none
+    DATA(quote) = zabapdoc_cl_adoc_business=>from_invoice( zabapdoc_cl_adoc_einv_demo=>invoice( ) ).
+    quote-kind = 'QUOTE'.
+    quote-due = `20270214`.
+    DATA(files) = zabapdoc_cl_adoc_business=>compose( quote ).
+    cl_abap_unit_assert=>assert_true( xsdbool( zabapdoc_cl_adoc_docx=>read( files-word )->text( ) CS `Valid until 2027-02-14` ) ).
+    CLEAR quote-due.
+    files = zabapdoc_cl_adoc_business=>compose( quote ).
+    cl_abap_unit_assert=>assert_false( xsdbool( zabapdoc_cl_adoc_docx=>read( files-word )->text( ) CS `Valid until` ) ).
   ENDMETHOD.
   METHOD outputs.
     DATA(invoice) = zabapdoc_cl_adoc_einv_demo=>invoice( ).

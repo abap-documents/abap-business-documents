@@ -160,7 +160,7 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     IF heading IS NOT INITIAL.
       INSERT model-seller-name INTO TABLE paragraphs.
       INSERT |{ model-issue_date DATE = ISO } / { model-order_ref }| INTO TABLE paragraphs.
-      IF heading = 'Quotation'.
+      IF heading = 'Quotation' AND model-due_date IS NOT INITIAL.
         DATA(validity) = |Valid until { model-due_date DATE = ISO }|.
         layout->text( validity ).
         INSERT validity INTO TABLE paragraphs.
