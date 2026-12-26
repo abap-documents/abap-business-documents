@@ -39,7 +39,7 @@ Use `packing_slip( files-invoice )` for a separate list of item IDs, description
 
 Add typed document composition, optional design profiles and XML reconciliation. Existing render calls are supported.
 
-Use `from_invoice` to project shared fields. Pass the original invoice as `base` to preserve profile-specific data. The type codes 381 and 261 give the kind CREDIT, every other one INVOICE. `compose` writes the type code 380 for INVOICE and 381 for CREDIT, whatever `base` holds. Set kind to QUOTE, ORDER, PURCHASE, DUNNING, PROFORMA or REMINDER for titled commercial summaries. DELIVERY and RETURN produce a price-free PDF only, and an unknown kind produces nothing. INVOICE and CREDIT also generate invoice XML. Check `verify` and use an independent validator before external use. The printouts are summaries. These examples do not implement customer-specific legal wording or accounting postings.
+Use `from_invoice` to project shared fields. Buyer reference, paid amount and the exemption reasons of the tax breakdown are among them (`buyer_ref`, `paid`, `taxes`); a document that leaves them empty takes them from `base`. Pass the original invoice as `base` to preserve the other profile-specific data. A credit note takes the paid amount from the document only, because `base` is the invoice it corrects. The type codes 381 and 261 give the kind CREDIT, every other one INVOICE. `compose` writes the type code 380 for INVOICE and 381 for CREDIT, whatever `base` holds. Set kind to QUOTE, ORDER, PURCHASE, DUNNING, PROFORMA or REMINDER for titled commercial summaries. DELIVERY and RETURN produce a price-free PDF only, and an unknown kind produces nothing. INVOICE and CREDIT also generate invoice XML. Check `verify` and use an independent validator before external use. The printouts are summaries. These examples do not implement customer-specific legal wording or accounting postings.
 
 ```abap
 DATA(base) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
@@ -51,9 +51,13 @@ DATA(files) = zabapdoc_cl_adoc_business=>compose(
 
 ## Order balances
 
-Pass cumulative posted shipments from one order to `remaining`. Match line IDs and units. An empty number signals invalid data for a numbered order. A valid number with no lines indicates completion. Reprice the remaining quantities and allocate fixed allowances before billing. The host owns transaction locking, currency consistency and the posting ledger.
+Pass cumulative posted shipments from one order to `remaining`. Match line IDs and units. An empty number signals invalid data for a numbered order. A valid number with no lines indicates completion. Reprice the remaining quantities before billing.
 
-Use `price_for` with a sorted schedule starting at zero. A missing tier or invalid input returns zero, so validate the schedule separately before accepting a free item. Pass gross amounts in a single currency to `settle`. Check the valid flag before using outstanding or credit.
+An allowance or charge of a line keeps the share of the quantity that is left. One of the document keeps the share of the net amount that is left of the lines with its tax category and rate. Paid amount and rounding follow the net amount of all lines. What is gone is rounded and what is left is the rest, so the part of a delivery is the amount before it less the amount after it, the last delivery takes what remains, and all of them add up to the order. A fixed amount that belongs to one delivery, such as freight, is yours to move.
+
+The host owns transaction locking, currency consistency and the posting ledger.
+
+Use `price_for` with a sorted schedule starting at zero. A missing tier or invalid input returns zero, a negative price or quantity anywhere in the schedule too, so validate the schedule separately before accepting a free item. Pass gross amounts in a single currency to `settle`. Check the valid flag before using outstanding or credit.
 
 ## Brand profiles
 

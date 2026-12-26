@@ -16,6 +16,16 @@ Fix the line of issue date and order reference in the PDF and the Word document:
 
 The PDF prints the header of a brand that is not a complete valid profile, as the Word document does and as both do with the footer.
 
+`remaining` gives allowances, charges, paid amount and rounding the share of what is left. They stayed whole, so every partial invoice granted the full allowance. What is left is the amount less the rounded share of what is gone: all parts add up to the order.
+
+`compose` without `base` keeps the buyer reference, the paid amount and the exemption reasons: `ty_document` has the new last fields `buyer_ref`, `paid` and `taxes`, and `from_invoice` fills them. A payment reminder without `base` therefore names the balance and no longer the full amount. Empty fields are taken from `base`, as before. Except for a credit note: with a paid invoice as `base` its total was reduced by that payment, down to 0.00.
+
+`successor` leaves the payment reference of the invoice in a reminder and in a payment demand. It was replaced with the number of the reminder, which the seller cannot match with the invoice.
+
+A `<b>` or `<br>` in the data, such as in a name, is text in the Word document. abap-docx took it for markup.
+
+`price_for` returns 0 for a schedule with a negative price or quantity in any tier. It looked only at the tiers up to the matching one.
+
 Declare `ty_document` before the methods that use it.
 
 Build against abap-pdf 0.11.0, abap-einvoice 0.7.0, abap-docx, abap-label and abap-chart 0.6.1 and abap-html 0.3.0. Pull these versions with this one.

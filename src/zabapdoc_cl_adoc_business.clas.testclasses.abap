@@ -2,6 +2,7 @@ CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS outputs FOR TESTING.
     METHODS word_special_characters FOR TESTING.
+    METHODS word_markup_in_data FOR TESTING.
     METHODS quotation_validity FOR TESTING.
     METHODS missing_reference FOR TESTING.
     METHODS header_of_every_brand FOR TESTING.
@@ -16,6 +17,15 @@ CLASS ltcl_test IMPLEMENTATION.
     DATA(text) = zabapdoc_cl_adoc_docx=>read( bundle-word )->text( ).
     cl_abap_unit_assert=>assert_true( xsdbool( text CS `Smith & Sons <Ltd>` ) ).
     cl_abap_unit_assert=>assert_false( xsdbool( text CS `&amp;` OR text CS `&lt;` ) ).
+  ENDMETHOD.
+
+  METHOD word_markup_in_data.
+    " abap-docx reads tags as markup: those of the data are text
+    DATA(invoice) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    invoice-buyer-name = `A<b>B</b><br>C <<i> < D`.
+    DATA(bundle) = zabapdoc_cl_adoc_business=>render( invoice ).
+    DATA(text) = zabapdoc_cl_adoc_docx=>read( bundle-word )->text( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( text CS `A<b>B</b><br>C <<i> < D` ) ).
   ENDMETHOD.
 
   METHOD quotation_validity.
@@ -105,6 +115,8 @@ ENDCLASS.
 CLASS ltcl_process DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS roundtrip FOR TESTING.
+    METHODS without_base FOR TESTING.
+    METHODS fields_of_the_base FOR TESTING.
 ENDCLASS.
 CLASS ltcl_process IMPLEMENTATION.
   METHOD roundtrip.
@@ -127,12 +139,44 @@ CLASS ltcl_process IMPLEMENTATION.
     cl_abap_unit_assert=>assert_initial( files-word ).
     cl_abap_unit_assert=>assert_not_initial( files-pdf ).
   ENDMETHOD.
+
+  METHOD without_base.
+    " what from_invoice reads, compose writes: buyer reference, paid amount and exemption reason
+    DATA(inv) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    CLEAR inv-t_allowance_charge.
+    LOOP AT inv-t_line ASSIGNING FIELD-SYMBOL(<line>).
+      <line>-vat_category = `AE`.
+      CLEAR <line>-vat_rate.
+    ENDLOOP.
+    inv-t_vat = VALUE #( ( category = `AE` exemption_reason = `Reverse charge` exemption_code = `VATEX-EU-AE` ) ).
+    inv-totals-paid = 100.
+    DATA(files) = zabapdoc_cl_adoc_business=>compose( zabapdoc_cl_adoc_business=>from_invoice( inv ) ).
+    DATA(parsed) = zabapdoc_cl_adoc_einv=>read( files-xml ).
+    cl_abap_unit_assert=>assert_equals( act = parsed-buyer_reference exp = inv-buyer_reference ).
+    cl_abap_unit_assert=>assert_equals( act = parsed-totals-paid exp = 100 ).
+    cl_abap_unit_assert=>assert_equals( act = parsed-totals-due exp = parsed-totals-gross_total - 100 ).
+    cl_abap_unit_assert=>assert_equals( act = parsed-t_vat[ 1 ]-exemption_reason exp = `Reverse charge` ).
+    cl_abap_unit_assert=>assert_equals( act = parsed-t_vat[ 1 ]-exemption_code exp = `VATEX-EU-AE` ).
+  ENDMETHOD.
+
+  METHOD fields_of_the_base.
+    " a document filled by hand leaves them to the base
+    DATA(inv) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    inv-totals-paid = 100.
+    DATA(doc) = zabapdoc_cl_adoc_business=>from_invoice( inv ).
+    CLEAR: doc-buyer_ref, doc-paid, doc-taxes.
+    DATA(files) = zabapdoc_cl_adoc_business=>compose( doc = doc base = inv ).
+    cl_abap_unit_assert=>assert_equals( act = files-invoice-buyer_reference exp = inv-buyer_reference ).
+    cl_abap_unit_assert=>assert_equals( act = files-invoice-totals-paid exp = 100 ).
+  ENDMETHOD.
 ENDCLASS.
 
 CLASS ltcl_successor DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS successor FOR TESTING.
     METHODS credit_of_an_invoice FOR TESTING.
+    METHODS credit_of_a_paid_invoice FOR TESTING.
+    METHODS reference_of_a_reminder FOR TESTING.
 ENDCLASS.
 CLASS ltcl_successor IMPLEMENTATION.
   METHOD successor.
@@ -160,11 +204,60 @@ CLASS ltcl_successor IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = parsed-t_preceding[ 1 ]-number exp = src-number ).
     cl_abap_unit_assert=>assert_equals( act = parsed-t_preceding[ 1 ]-issue_date exp = `20270214` ).
   ENDMETHOD.
+
+  METHOD credit_of_a_paid_invoice.
+    " what the buyer paid for the invoice does not reduce the credit note, with the invoice as base too
+    DATA(inv) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    inv-totals-paid = inv-totals-gross_total.
+    DATA(credit) = zabapdoc_cl_adoc_business=>successor(
+      source = zabapdoc_cl_adoc_business=>from_invoice( inv )
+      kind   = `CREDIT`
+      number = `C1` ).
+    DATA(files) = zabapdoc_cl_adoc_business=>compose( credit ).
+    cl_abap_unit_assert=>assert_equals( act = files-invoice-totals-due exp = inv-totals-gross_total ).
+    files = zabapdoc_cl_adoc_business=>compose( doc = credit base = inv ).
+    cl_abap_unit_assert=>assert_equals( act = files-invoice-totals-due exp = inv-totals-gross_total ).
+  ENDMETHOD.
+
+  METHOD reference_of_a_reminder.
+    " the buyer pays the invoice: its payment reference stays, and what is paid is no longer outstanding
+    DATA(inv) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    inv-payment-remittance = `RF18539007547034`.
+    inv-totals-paid = 100.
+    DATA(reminder) = zabapdoc_cl_adoc_business=>successor(
+      source = zabapdoc_cl_adoc_business=>from_invoice( inv )
+      kind   = `REMINDER`
+      number = `R1` ).
+    cl_abap_unit_assert=>assert_equals( act = reminder-payment-remittance exp = `RF18539007547034` ).
+    DATA(files) = zabapdoc_cl_adoc_business=>compose( reminder ).
+    cl_abap_unit_assert=>assert_equals( act = files-invoice-totals-due exp = inv-totals-gross_total - 100 ).
+    DATA(demand) = zabapdoc_cl_adoc_business=>successor( source = reminder kind = `DUNNING` number = `D1` ).
+    cl_abap_unit_assert=>assert_equals( act = demand-payment-remittance exp = `RF18539007547034` ).
+    " an invoice without a payment reference is paid under its number
+    CLEAR inv-payment-remittance.
+    reminder = zabapdoc_cl_adoc_business=>successor(
+      source = zabapdoc_cl_adoc_business=>from_invoice( inv )
+      kind   = `REMINDER`
+      number = `R1` ).
+    cl_abap_unit_assert=>assert_equals( act = reminder-payment-remittance exp = inv-number ).
+    " every other document has its own number as the reference
+    DATA(credit) = zabapdoc_cl_adoc_business=>successor(
+      source = zabapdoc_cl_adoc_business=>from_invoice( inv )
+      kind   = `CREDIT`
+      number = `C1` ).
+    cl_abap_unit_assert=>assert_equals( act = credit-payment-remittance exp = `C1` ).
+  ENDMETHOD.
 ENDCLASS.
 
 CLASS ltcl_ledger DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
+    METHODS setup.
     METHODS ledger FOR TESTING.
+    METHODS whole_schedule FOR TESTING.
+    METHODS line_allowance FOR TESTING.
+    METHODS document_amounts FOR TESTING.
+    METHODS nothing_shipped FOR TESTING.
+    DATA order TYPE zabapdoc_cl_adoc_business=>ty_document.
 ENDCLASS.
 CLASS ltcl_ledger IMPLEMENTATION.
   METHOD ledger.
@@ -185,6 +278,77 @@ CLASS ltcl_ledger IMPLEMENTATION.
     cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_business=>remaining(
       source  = src
       shipped = VALUE #( ( id = '1' quantity = 6 unit = 'C62' ) ) ) ).
+  ENDMETHOD.
+
+  METHOD setup.
+    order = VALUE #(
+      kind        = `ORDER`
+      number      = `S1`
+      currency    = `EUR`
+      rounding    = `0.02`
+      paid        = 30
+      items       = VALUE #(
+        ( id = `1` quantity = 3 unit = `C62` net_price = 100 vat_category = `S` vat_rate = 19
+          t_allowance_charge = VALUE #( ( amount = 10 base_amount = 300 reason = `Discount` ) ) )
+        ( id = `2` quantity = 1 unit = `C62` net_price = 50 vat_category = `S` vat_rate = 7 ) )
+      adjustments = VALUE #(
+        ( amount = 29 base_amount = 290 percent = 10 vat_category = `S` vat_rate = 19 )
+        ( charge = abap_true amount = 5 vat_category = `S` vat_rate = 7 ) ) ).
+  ENDMETHOD.
+
+  METHOD whole_schedule.
+    " a negative price is an error of the schedule, whatever the quantity
+    cl_abap_unit_assert=>assert_initial( zabapdoc_cl_adoc_business=>price_for(
+      quantity = 5
+      tiers    = VALUE #( ( minimum = 1 price = 100 ) ( minimum = 10 price = -80 ) ) ) ).
+  ENDMETHOD.
+
+  METHOD line_allowance.
+    " 10.00 on 3 pieces: 6.67 are left after the first, 3.33 after the second - each piece has its part
+    DATA(rest) = zabapdoc_cl_adoc_business=>remaining(
+      source  = order
+      shipped = VALUE #( ( id = `1` quantity = 1 unit = `C62` ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = rest-items[ 1 ]-t_allowance_charge[ 1 ]-amount exp = `6.67` ).
+    cl_abap_unit_assert=>assert_equals( act = rest-items[ 1 ]-t_allowance_charge[ 1 ]-base_amount exp = 200 ).
+    cl_abap_unit_assert=>assert_equals( act = rest-items[ 1 ]-t_allowance_charge[ 1 ]-reason exp = `Discount` ).
+    rest = zabapdoc_cl_adoc_business=>remaining(
+      source  = order
+      shipped = VALUE #( ( id = `1` quantity = 1 unit = `C62` ) ( id = `1` quantity = 1 unit = `C62` ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = rest-items[ 1 ]-t_allowance_charge[ 1 ]-amount exp = `3.33` ).
+    " an allowance given by its percentage follows its base
+    order-items[ 1 ]-t_allowance_charge = VALUE #( ( base_amount = 300 percent = 10 ) ).
+    rest = zabapdoc_cl_adoc_business=>remaining(
+      source  = order
+      shipped = VALUE #( ( id = `1` quantity = 1 unit = `C62` ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = rest-items[ 1 ]-t_allowance_charge[ 1 ]-amount exp = 20 ).
+  ENDMETHOD.
+
+  METHOD document_amounts.
+    " an allowance of the document follows the net amount of the lines of its tax rate
+    DATA(rest) = zabapdoc_cl_adoc_business=>remaining(
+      source  = order
+      shipped = VALUE #( ( id = `1` quantity = 1 unit = `C62` ) ( id = `2` quantity = 1 unit = `C62` ) ) ).
+    " the lines at 19 %: 290.00, of which 200.00 - 6.67 = 193.33 are left
+    cl_abap_unit_assert=>assert_equals( act = lines( rest-adjustments ) exp = 1 ).
+    cl_abap_unit_assert=>assert_equals( act = rest-adjustments[ 1 ]-amount exp = `19.33` ).
+    cl_abap_unit_assert=>assert_equals( act = rest-adjustments[ 1 ]-base_amount exp = `193.33` ).
+    " paid amount and rounding follow all lines: 340.00
+    cl_abap_unit_assert=>assert_equals( act = rest-paid exp = `17.06` ).
+    cl_abap_unit_assert=>assert_equals( act = rest-rounding exp = `0.01` ).
+    " nothing is left of a completed order
+    rest = zabapdoc_cl_adoc_business=>remaining(
+      source  = order
+      shipped = VALUE #( ( id = `1` quantity = 3 unit = `C62` ) ( id = `2` quantity = 1 unit = `C62` ) ) ).
+    cl_abap_unit_assert=>assert_equals( act = rest-number exp = `S1` ).
+    cl_abap_unit_assert=>assert_initial( rest-items ).
+    cl_abap_unit_assert=>assert_initial( rest-adjustments ).
+    cl_abap_unit_assert=>assert_initial( rest-paid ).
+    cl_abap_unit_assert=>assert_initial( rest-rounding ).
+  ENDMETHOD.
+
+  METHOD nothing_shipped.
+    DATA(rest) = zabapdoc_cl_adoc_business=>remaining( source = order shipped = VALUE #( ) ).
+    cl_abap_unit_assert=>assert_equals( act = rest exp = order ).
   ENDMETHOD.
 ENDCLASS.
 
