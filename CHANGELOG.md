@@ -10,6 +10,8 @@ Write a quantity with the decimals it needs in every output. How many zeros foll
 
 Fix a line break or a tab in the name of an item on a packing slip, delivery note and return note. It printed as `?`; it is a blank now.
 
+Build against abap-pdf 0.11.1 and abap-einvoice 0.7.1. Pull these versions with this one.
+
 ## 0.7.0
 
 Include the brand profiles, the cross-format checks, the document flow balance and the layout block check: `zabapdoc_cl_adoc_brand`, `zabapdoc_cl_adoc_checks`, `zabapdoc_cl_adoc_flow` and `zabapdoc_cl_adoc_layout` move here unchanged from abap-branding 0.1.0, abap-document-checks 0.1.0, abap-document-flow 0.1.0 and abap-layout 0.2.0. abap-templates is no longer a dependency. Migration: remove those four packages before pulling this release. Calling code needs no change.
