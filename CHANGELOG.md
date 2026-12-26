@@ -6,6 +6,8 @@ Include the brand profiles, the cross-format checks, the document flow balance a
 
 Fix the Word document of `render` and `compose`: a text with `&`, `<` or `>` (a buyer `Smith & Sons`) was escaped twice and showed as `Smith &amp; Sons`. The text of a paragraph is passed on as it is; abap-docx escapes it.
 
+Fix the quotation without a validity date: with an empty `due` the PDF and the Word document said `Valid until 0000-00-00`. The line is left out now.
+
 ## 0.6.0
 
 Separate buyer orders, sales orders, dispatch and preceding invoices. Preserve payable rounding. Migration: set buyer_order explicitly instead of using reference for a purchase order.
