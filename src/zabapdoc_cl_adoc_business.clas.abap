@@ -1,108 +1,211 @@
 CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
   PUBLIC SECTION.
-
-
     TYPES: BEGIN OF ty_tier,
              minimum TYPE zabapdoc_cl_adoc_einv=>ty_quantity,
-             price TYPE zabapdoc_cl_adoc_einv=>ty_price,
+             price   TYPE zabapdoc_cl_adoc_einv=>ty_price,
            END OF ty_tier,
            ty_tiers TYPE SORTED TABLE OF ty_tier WITH UNIQUE KEY minimum,
            BEGIN OF ty_balance,
-             valid TYPE abap_bool,
+             valid       TYPE abap_bool,
              outstanding TYPE zabapdoc_cl_adoc_einv=>ty_amount,
-             credit TYPE zabapdoc_cl_adoc_einv=>ty_amount,
+             credit      TYPE zabapdoc_cl_adoc_einv=>ty_amount,
            END OF ty_balance.
-    "! The highest qualifying volume tier applies to every unit before the percentage reduction.
-    CLASS-METHODS price_for IMPORTING quantity TYPE zabapdoc_cl_adoc_einv=>ty_quantity
-      tiers TYPE ty_tiers discount TYPE zabapdoc_cl_adoc_einv=>ty_percent DEFAULT 0
-      RETURNING VALUE(price) TYPE zabapdoc_cl_adoc_einv=>ty_price.
-    "! Subtract posted shipments from the original quantities. Invalid input returns an initial document.
-    CLASS-METHODS remaining IMPORTING source TYPE ty_document shipped TYPE zabapdoc_cl_adoc_einv=>ty_t_line
-      RETURNING VALUE(result) TYPE ty_document.
-    "! Apply receipts and credits without converting excess payment to a negative receivable.
-    CLASS-METHODS settle IMPORTING total TYPE zabapdoc_cl_adoc_einv=>ty_amount
-      paid TYPE zabapdoc_cl_adoc_einv=>ty_amount credited TYPE zabapdoc_cl_adoc_einv=>ty_amount DEFAULT 0
-      RETURNING VALUE(balance) TYPE ty_balance.
-
-    "! Derive a successor without mutating its predecessor. Empty result means invalid transition.
-    CLASS-METHODS successor IMPORTING source TYPE ty_document kind TYPE string number TYPE string
-      RETURNING VALUE(result) TYPE ty_document.
 
     TYPES: BEGIN OF ty_document,
-             kind TYPE string, number TYPE string, reference TYPE string, buyer_order TYPE string, sales_order TYPE string, shipment TYPE string,
-             preceding TYPE zabapdoc_cl_adoc_einv=>ty_t_preceding, rounding TYPE zabapdoc_cl_adoc_einv=>ty_amount,
-             currency TYPE string,
-             issued TYPE d, due TYPE d, seller TYPE zabapdoc_cl_adoc_einv=>ty_s_party,
-             buyer TYPE zabapdoc_cl_adoc_einv=>ty_s_party,
-             shipping TYPE zabapdoc_cl_adoc_einv=>ty_s_delivery,
-             payment TYPE zabapdoc_cl_adoc_einv=>ty_s_payment,
-             items TYPE zabapdoc_cl_adoc_einv=>ty_t_line,
+             kind        TYPE string,
+             number      TYPE string,
+             reference   TYPE string,
+             buyer_order TYPE string,
+             sales_order TYPE string,
+             shipment    TYPE string,
+             preceding   TYPE zabapdoc_cl_adoc_einv=>ty_t_preceding,
+             rounding    TYPE zabapdoc_cl_adoc_einv=>ty_amount,
+             currency    TYPE string,
+             issued      TYPE d,
+             due         TYPE d,
+             seller      TYPE zabapdoc_cl_adoc_einv=>ty_s_party,
+             buyer       TYPE zabapdoc_cl_adoc_einv=>ty_s_party,
+             shipping    TYPE zabapdoc_cl_adoc_einv=>ty_s_delivery,
+             payment     TYPE zabapdoc_cl_adoc_einv=>ty_s_payment,
+             items       TYPE zabapdoc_cl_adoc_einv=>ty_t_line,
              adjustments TYPE zabapdoc_cl_adoc_einv=>ty_t_allowance_charge,
-             notes TYPE zabapdoc_cl_adoc_einv=>ty_t_note,
+             notes       TYPE zabapdoc_cl_adoc_einv=>ty_t_note,
              attachments TYPE zabapdoc_cl_adoc_einv=>ty_t_attachment,
            END OF ty_document.
 
-
     TYPES: BEGIN OF ty_set,
              invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice,
-             xml TYPE xstring,
-             pdf TYPE xstring,
-             word TYPE xstring,
-             html TYPE string,
-             zpl TYPE string,
-             svg TYPE string,
+             xml     TYPE xstring,
+             pdf     TYPE xstring,
+             word    TYPE xstring,
+             html    TYPE string,
+             zpl     TYPE string,
+             svg     TYPE string,
            END OF ty_set.
+
+    "! The highest qualifying volume tier applies to every unit before the percentage reduction.
+    CLASS-METHODS price_for
+      IMPORTING
+        quantity     TYPE zabapdoc_cl_adoc_einv=>ty_quantity
+        tiers        TYPE ty_tiers
+        discount     TYPE zabapdoc_cl_adoc_einv=>ty_percent DEFAULT 0
+      RETURNING
+        VALUE(price) TYPE zabapdoc_cl_adoc_einv=>ty_price.
+
+    "! Subtract posted shipments from the original quantities. Invalid input returns an initial document.
+    CLASS-METHODS remaining
+      IMPORTING
+        source        TYPE ty_document
+        shipped       TYPE zabapdoc_cl_adoc_einv=>ty_t_line
+      RETURNING
+        VALUE(result) TYPE ty_document.
+
+    "! Apply receipts and credits without converting excess payment to a negative receivable.
+    CLASS-METHODS settle
+      IMPORTING
+        total          TYPE zabapdoc_cl_adoc_einv=>ty_amount
+        paid           TYPE zabapdoc_cl_adoc_einv=>ty_amount
+        credited       TYPE zabapdoc_cl_adoc_einv=>ty_amount DEFAULT 0
+      RETURNING
+        VALUE(balance) TYPE ty_balance.
+
+    "! Derive a successor without mutating its predecessor. Empty result means invalid transition.
+    CLASS-METHODS successor
+      IMPORTING
+        source        TYPE ty_document
+        kind          TYPE string
+        number        TYPE string
+      RETURNING
+        VALUE(result) TYPE ty_document.
+
     "! Create a packing slip without prices, reusing the calculated invoice lines.
-    CLASS-METHODS packing_slip IMPORTING invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice heading TYPE string DEFAULT `Packing slip`
-      RETURNING VALUE(result) TYPE xstring.
+    CLASS-METHODS packing_slip
+      IMPORTING
+        invoice       TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+        heading       TYPE string DEFAULT `Packing slip`
+      RETURNING
+        VALUE(result) TYPE xstring.
+
     "! Assemble a printable bundle of summary and packing slip.
-    CLASS-METHODS print_set IMPORTING files TYPE ty_set stamp TYPE string OPTIONAL RETURNING VALUE(result) TYPE xstring.
-    CLASS-METHODS from_invoice IMPORTING invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
-      RETURNING VALUE(doc) TYPE ty_document.
-    CLASS-METHODS compose IMPORTING doc TYPE ty_document
-      base TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice OPTIONAL
-      brand TYPE zabapdoc_cl_adoc_brand=>ty_profile OPTIONAL
-      RETURNING VALUE(files) TYPE ty_set.
-    CLASS-METHODS verify IMPORTING files TYPE ty_set RETURNING VALUE(issues) TYPE zabapdoc_cl_adoc_checks=>ty_issues.
-    CLASS-METHODS render IMPORTING invoice TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
-      heading TYPE string OPTIONAL brand TYPE zabapdoc_cl_adoc_brand=>ty_profile OPTIONAL
-      RETURNING VALUE(result) TYPE ty_set.
+    CLASS-METHODS print_set
+      IMPORTING
+        files         TYPE ty_set
+        stamp         TYPE string OPTIONAL
+      RETURNING
+        VALUE(result) TYPE xstring.
+
+    "! Project the shared fields of an invoice. The type code of a credit note gives the kind CREDIT.
+    CLASS-METHODS from_invoice
+      IMPORTING
+        invoice    TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+      RETURNING
+        VALUE(doc) TYPE ty_document.
+
+    "! Create the files of a document by its kind. An unknown kind returns an initial set.
+    CLASS-METHODS compose
+      IMPORTING
+        doc          TYPE ty_document
+        base         TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice OPTIONAL
+        brand        TYPE zabapdoc_cl_adoc_brand=>ty_profile OPTIONAL
+      RETURNING
+        VALUE(files) TYPE ty_set.
+
+    "! Read the XML of a set back and compare it with the invoice of the set.
+    CLASS-METHODS verify
+      IMPORTING
+        files         TYPE ty_set
+      RETURNING
+        VALUE(issues) TYPE zabapdoc_cl_adoc_checks=>ty_issues.
+
+    "! Recalculate an invoice and create all files. A heading other than Invoice or Credit note creates no XML.
+    CLASS-METHODS render
+      IMPORTING
+        invoice       TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+        heading       TYPE string OPTIONAL
+        brand         TYPE zabapdoc_cl_adoc_brand=>ty_profile OPTIONAL
+      RETURNING
+        VALUE(result) TYPE ty_set.
+  PRIVATE SECTION.
+    "! Issue date and order reference in one line, without the part that is missing.
+    CLASS-METHODS reference_line
+      IMPORTING
+        invoice       TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+      RETURNING
+        VALUE(result) TYPE string.
 ENDCLASS.
 
 CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
   METHOD from_invoice.
-    doc = VALUE #( kind = `INVOICE` number = invoice-number buyer_order = invoice-order_ref sales_order = invoice-sales_order_ref
-      shipment = invoice-despatch_advice_ref preceding = invoice-t_preceding rounding = invoice-totals-rounding currency = invoice-currency
-      issued = invoice-issue_date due = invoice-due_date seller = invoice-seller buyer = invoice-buyer
-      shipping = invoice-delivery payment = invoice-payment items = invoice-t_line adjustments = invoice-t_allowance_charge
-      notes = invoice-t_note attachments = invoice-t_attachment ).
-    IF invoice-type_code = '381'. doc-kind = 'CREDIT'. ENDIF.
+    doc = VALUE #(
+      kind        = `INVOICE`
+      number      = invoice-number
+      buyer_order = invoice-order_ref
+      sales_order = invoice-sales_order_ref
+      shipment    = invoice-despatch_advice_ref
+      preceding   = invoice-t_preceding
+      rounding    = invoice-totals-rounding
+      currency    = invoice-currency
+      issued      = invoice-issue_date
+      due         = invoice-due_date
+      seller      = invoice-seller
+      buyer       = invoice-buyer
+      shipping    = invoice-delivery
+      payment     = invoice-payment
+      items       = invoice-t_line
+      adjustments = invoice-t_allowance_charge
+      notes       = invoice-t_note
+      attachments = invoice-t_attachment ).
+    " 261 is the self-billed credit note
+    IF invoice-type_code = '381' OR invoice-type_code = '261'.
+      doc-kind = 'CREDIT'.
+    ENDIF.
   ENDMETHOD.
 
   METHOD compose.
     DATA(invoice) = base.
-    invoice-number = doc-number. invoice-currency = doc-currency. invoice-order_ref = doc-buyer_order.
+    DATA title TYPE string.
+    invoice-number = doc-number.
+    invoice-currency = doc-currency.
+    invoice-order_ref = doc-buyer_order.
     invoice-sales_order_ref = doc-sales_order.
     invoice-despatch_advice_ref = doc-shipment.
     invoice-t_preceding = doc-preceding.
     invoice-totals-rounding = doc-rounding.
-    invoice-issue_date = doc-issued. invoice-due_date = doc-due.
-    invoice-seller = doc-seller. invoice-buyer = doc-buyer. invoice-payment = doc-payment.
-    invoice-delivery = doc-shipping. invoice-t_line = doc-items. invoice-t_note = doc-notes.
-    invoice-t_attachment = doc-attachments. invoice-t_allowance_charge = doc-adjustments.
-    DATA title TYPE string.
+    invoice-issue_date = doc-issued.
+    invoice-due_date = doc-due.
+    invoice-seller = doc-seller.
+    invoice-buyer = doc-buyer.
+    invoice-payment = doc-payment.
+    invoice-delivery = doc-shipping.
+    invoice-t_line = doc-items.
+    invoice-t_note = doc-notes.
+    invoice-t_attachment = doc-attachments.
+    invoice-t_allowance_charge = doc-adjustments.
     CASE doc-kind.
-      WHEN 'QUOTE'. title = 'Quotation'.
-      WHEN 'ORDER'. title = 'Order confirmation'.
-      WHEN 'DELIVERY'. title = 'Delivery note'.
-      WHEN 'INVOICE'. title = 'Invoice'. invoice-type_code = '380'.
-      WHEN 'CREDIT'. title = 'Credit note'. invoice-type_code = '381'.
-      WHEN 'PURCHASE'. title = 'Purchase order'.
-      WHEN 'DUNNING'. title = 'Payment demand'.
-      WHEN 'RETURN'. title = 'Return note'.
-      WHEN 'PROFORMA'. title = 'Pro forma invoice'.
-      WHEN 'REMINDER'. title = 'Payment reminder'.
-      WHEN OTHERS. RETURN.
+      WHEN 'QUOTE'.
+        title = 'Quotation'.
+      WHEN 'ORDER'.
+        title = 'Order confirmation'.
+      WHEN 'DELIVERY'.
+        title = 'Delivery note'.
+      WHEN 'INVOICE'.
+        title = 'Invoice'.
+        invoice-type_code = '380'.
+      WHEN 'CREDIT'.
+        title = 'Credit note'.
+        invoice-type_code = '381'.
+      WHEN 'PURCHASE'.
+        title = 'Purchase order'.
+      WHEN 'DUNNING'.
+        title = 'Payment demand'.
+      WHEN 'RETURN'.
+        title = 'Return note'.
+      WHEN 'PROFORMA'.
+        title = 'Pro forma invoice'.
+      WHEN 'REMINDER'.
+        title = 'Payment reminder'.
+      WHEN OTHERS.
+        RETURN.
     ENDCASE.
     IF doc-kind = 'DELIVERY' OR doc-kind = 'RETURN'.
       files-invoice = zabapdoc_cl_adoc_einv=>calculate( invoice ).
@@ -110,7 +213,9 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       RETURN.
     ENDIF.
     files = render( invoice = invoice heading = title brand = brand ).
-    IF doc-kind <> 'INVOICE' AND doc-kind <> 'CREDIT'. CLEAR files-xml. ENDIF.
+    IF doc-kind <> 'INVOICE' AND doc-kind <> 'CREDIT'.
+      CLEAR files-xml.
+    ENDIF.
   ENDMETHOD.
 
   METHOD verify.
@@ -124,11 +229,19 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       reference = VALUE #( number = m-number currency = m-currency positions = lines( m-t_line )
         net = m-totals-net_total tax = m-totals-vat_total gross = m-totals-gross_total )
       documents = VALUE #( ( format = `XML` number = x-number currency = x-currency positions = lines( x-t_line )
-        net = x-totals-net_total tax = x-totals-vat_total gross = x-totals-gross_total bytes = xstrlen( files-xml ) ) ) ).
+        net = x-totals-net_total tax = x-totals-vat_total gross = x-totals-gross_total
+        bytes = xstrlen( files-xml ) ) ) ).
   ENDMETHOD.
 
   METHOD render.
     DATA(model) = zabapdoc_cl_adoc_einv=>calculate( invoice ).
+    DATA paragraphs TYPE string_table.
+    DATA rows TYPE zabapdoc_cl_adoc_html=>ty_t_rows.
+    TYPES: BEGIN OF ty_point,
+             category TYPE string,
+             amount   TYPE p LENGTH 16 DECIMALS 2,
+           END OF ty_point.
+    DATA points TYPE STANDARD TABLE OF ty_point WITH EMPTY KEY.
     result-invoice = model.
     IF heading IS INITIAL OR heading = 'Invoice' OR heading = 'Credit note'.
       result-xml = zabapdoc_cl_adoc_einv=>write( invoice = model profile = zabapdoc_cl_adoc_einv=>profiles-xrechnung ).
@@ -141,12 +254,14 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     DATA(color) = `#176657`.
     IF zabapdoc_cl_adoc_brand=>valid( brand ) = abap_true.
       color = brand-primary.
-      IF brand-header IS NOT INITIAL. layout->text( brand-header ). ENDIF.
+    ENDIF.
+    IF brand-header IS NOT INITIAL.
+      layout->text( brand-header ).
     ENDIF.
     IF heading IS INITIAL.
       layout->text( `Order summary` )->text( title ).
     ELSE.
-      layout->text( heading )->text( title )->text( model-seller-name )->text( |{ model-issue_date DATE = ISO } / { model-order_ref }| ).
+      layout->text( heading )->text( title )->text( model-seller-name ).
     ENDIF.
     DATA(doc) = zabapdoc_cl_adoc_docx=>create( ).
     IF heading IS INITIAL.
@@ -154,24 +269,23 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     ELSE.
       doc->heading( heading ).
     ENDIF.
-    DATA paragraphs TYPE string_table.
-    IF brand-header IS NOT INITIAL. INSERT brand-header INTO TABLE paragraphs. ENDIF.
+    IF brand-header IS NOT INITIAL.
+      INSERT brand-header INTO TABLE paragraphs.
+    ENDIF.
     INSERT title INTO TABLE paragraphs.
     IF heading IS NOT INITIAL.
       INSERT model-seller-name INTO TABLE paragraphs.
-      INSERT |{ model-issue_date DATE = ISO } / { model-order_ref }| INTO TABLE paragraphs.
+      DATA(origin) = reference_line( model ).
+      IF origin IS NOT INITIAL.
+        layout->text( origin ).
+        INSERT origin INTO TABLE paragraphs.
+      ENDIF.
       IF heading = 'Quotation' AND model-due_date IS NOT INITIAL.
         DATA(validity) = |Valid until { model-due_date DATE = ISO }|.
         layout->text( validity ).
         INSERT validity INTO TABLE paragraphs.
       ENDIF.
     ENDIF.
-    DATA rows TYPE zabapdoc_cl_adoc_html=>ty_t_rows.
-    TYPES: BEGIN OF ty_point,
-             category TYPE string,
-             amount TYPE p LENGTH 16 DECIMALS 2,
-           END OF ty_point.
-    DATA points TYPE STANDARD TABLE OF ty_point WITH EMPTY KEY.
     LOOP AT model-t_line INTO DATA(item).
       DATA(amount) = |{ item-net_amount DECIMALS = 2 NUMBER = RAW } { model-currency }|.
       DATA(line) = |{ item-id }  { item-name } x { item-quantity STYLE = SIMPLE }  { amount }|.
@@ -193,7 +307,8 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       ELSE 'Amount due' ).
     DATA(due) = |{ caption } { total }|.
     IF heading IS NOT INITIAL.
-      DATA(summary) = |Net { model-totals-net_total NUMBER = RAW } / VAT { model-totals-vat_total NUMBER = RAW } { model-currency }|.
+      DATA(summary) = |Net { model-totals-net_total NUMBER = RAW } / VAT { model-totals-vat_total NUMBER = RAW } |
+        && model-currency.
       layout->text( summary ).
       INSERT summary INTO TABLE paragraphs.
       IF model-payment-terms IS NOT INITIAL AND ( heading = 'Invoice' OR heading CP 'Payment*' ).
@@ -202,18 +317,28 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       ENDIF.
     ENDIF.
     layout->text( due ).
-    IF brand-footer IS NOT INITIAL. layout->text( brand-footer ). ENDIF.
+    IF brand-footer IS NOT INITIAL.
+      layout->text( brand-footer ).
+    ENDIF.
     layout->finish( ).
     result-pdf = pdf->render( ).
     INSERT due INTO TABLE paragraphs.
-    IF brand-footer IS NOT INITIAL. INSERT brand-footer INTO TABLE paragraphs. ENDIF.
+    IF brand-footer IS NOT INITIAL.
+      INSERT brand-footer INTO TABLE paragraphs.
+    ENDIF.
     LOOP AT paragraphs INTO DATA(part).
       " as it is: abap-docx escapes the text of a paragraph itself
       doc->paragraph( part ).
     ENDLOOP.
     result-word = doc->render( ).
-    IF heading IS NOT INITIAL. title = |{ heading } / { title }|. ENDIF.
-    result-html = zabapdoc_cl_adoc_html=>report( title = title introduction = model-seller-name rows = rows footer = due ).
+    IF heading IS NOT INITIAL.
+      title = |{ heading } / { title }|.
+    ENDIF.
+    result-html = zabapdoc_cl_adoc_html=>report(
+      title        = title
+      introduction = model-seller-name
+      rows         = rows
+      footer       = due ).
     DATA(label) = zabapdoc_cl_adoc_label=>create( width = 100 height = 50 resolution = 8 ).
     label->text( x = 4 y = 4 height = 4 text = model-number ).
     label->text( x = 4 y = 12 height = 4 text = model-buyer-name ).
@@ -221,12 +346,22 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     result-zpl = label->render( ).
   ENDMETHOD.
 
+  METHOD reference_line.
+    IF invoice-issue_date IS INITIAL.
+      result = invoice-order_ref.
+    ELSEIF invoice-order_ref IS INITIAL.
+      result = |{ invoice-issue_date DATE = ISO }|.
+    ELSE.
+      result = |{ invoice-issue_date DATE = ISO } / { invoice-order_ref }|.
+    ENDIF.
+  ENDMETHOD.
+
   METHOD packing_slip.
     DATA(pdf) = zabapdoc_cl_adoc_pdf=>create( ).
     DATA(layout) = NEW zabapdoc_cl_adoc_pdf_layout( pdf ).
+    DATA rows TYPE zabapdoc_cl_adoc_pdf_layout=>ty_t_text_row.
     layout->set_font( font = pdf->font( ) size = 11 ).
     layout->text( heading )->text( |{ invoice-number } / { invoice-buyer-name }| ).
-    DATA rows TYPE zabapdoc_cl_adoc_pdf_layout=>ty_t_text_row.
     LOOP AT invoice-t_line INTO DATA(item).
       INSERT VALUE #( ( item-id ) ( item-name ) ( |{ item-quantity STYLE = SIMPLE } { item-unit }| ) ) INTO TABLE rows.
     ENDLOOP.
@@ -234,41 +369,74 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     layout->finish( ).
     result = pdf->render( ).
   ENDMETHOD.
+
   METHOD print_set.
-    result = zabapdoc_cl_adoc_pdf=>assemble( sources = VALUE #(
-      ( content = files-pdf ) ( content = packing_slip( files-invoice ) ) ) stamp = stamp ).
+    result = zabapdoc_cl_adoc_pdf=>assemble(
+      sources = VALUE #( ( content = files-pdf ) ( content = packing_slip( files-invoice ) ) )
+      stamp   = stamp ).
   ENDMETHOD.
 
   METHOD successor.
-    IF number IS INITIAL OR source-number IS INITIAL OR number = source-number. RETURN. ENDIF.
+    IF number IS INITIAL OR source-number IS INITIAL OR number = source-number.
+      RETURN.
+    ENDIF.
     CASE source-kind.
-      WHEN 'QUOTE'. IF kind <> 'ORDER'. RETURN. ENDIF.
-      WHEN 'ORDER' OR 'PURCHASE'. IF kind <> 'DELIVERY' AND kind <> 'PROFORMA' AND kind <> 'INVOICE'. RETURN. ENDIF.
-      WHEN 'DELIVERY'. IF kind <> 'INVOICE' AND kind <> 'RETURN'. RETURN. ENDIF.
-      WHEN 'PROFORMA'. IF kind <> 'INVOICE'. RETURN. ENDIF.
-      WHEN 'INVOICE'. IF kind <> 'CREDIT' AND kind <> 'REMINDER'. RETURN. ENDIF.
-      WHEN 'REMINDER'. IF kind <> 'DUNNING'. RETURN. ENDIF.
-      WHEN OTHERS. RETURN.
+      WHEN 'QUOTE'.
+        IF kind <> 'ORDER'.
+          RETURN.
+        ENDIF.
+      WHEN 'ORDER' OR 'PURCHASE'.
+        IF kind <> 'DELIVERY' AND kind <> 'PROFORMA' AND kind <> 'INVOICE'.
+          RETURN.
+        ENDIF.
+      WHEN 'DELIVERY'.
+        IF kind <> 'INVOICE' AND kind <> 'RETURN'.
+          RETURN.
+        ENDIF.
+      WHEN 'PROFORMA'.
+        IF kind <> 'INVOICE'.
+          RETURN.
+        ENDIF.
+      WHEN 'INVOICE'.
+        IF kind <> 'CREDIT' AND kind <> 'REMINDER'.
+          RETURN.
+        ENDIF.
+      WHEN 'REMINDER'.
+        IF kind <> 'DUNNING'.
+          RETURN.
+        ENDIF.
+      WHEN OTHERS.
+        RETURN.
     ENDCASE.
     result = source.
     result-kind = kind.
     result-reference = source-number.
     CASE source-kind.
-      WHEN 'ORDER'. result-sales_order = source-number.
-      WHEN 'PURCHASE'. result-buyer_order = source-number.
-      WHEN 'DELIVERY'. result-shipment = source-number.
-      WHEN 'INVOICE'. APPEND VALUE #( number = source-number ) TO result-preceding.
+      WHEN 'ORDER'.
+        result-sales_order = source-number.
+      WHEN 'PURCHASE'.
+        result-buyer_order = source-number.
+      WHEN 'DELIVERY'.
+        result-shipment = source-number.
+      WHEN 'INVOICE'.
+        INSERT VALUE #( number = source-number issue_date = source-issued ) INTO TABLE result-preceding.
     ENDCASE.
     result-number = number.
     result-payment-remittance = number.
   ENDMETHOD.
 
-
   METHOD price_for.
-    IF quantity <= 0 OR discount < 0 OR discount > 100. RETURN. ENDIF.
+    IF quantity <= 0 OR discount < 0 OR discount > 100.
+      RETURN.
+    ENDIF.
     LOOP AT tiers INTO DATA(tier).
-      IF tier-minimum > quantity. EXIT. ENDIF.
-      IF tier-price < 0 OR tier-minimum < 0. CLEAR price. RETURN. ENDIF.
+      IF tier-minimum > quantity.
+        EXIT.
+      ENDIF.
+      IF tier-price < 0 OR tier-minimum < 0.
+        CLEAR price.
+        RETURN.
+      ENDIF.
       price = tier-price * ( 100 - discount ) / 100.
     ENDLOOP.
   ENDMETHOD.
@@ -277,14 +445,22 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     DATA(work) = source.
     DATA ids TYPE SORTED TABLE OF string WITH UNIQUE KEY table_line.
     LOOP AT work-items ASSIGNING FIELD-SYMBOL(<line>).
-      IF <line>-id IS INITIAL OR <line>-quantity <= 0. RETURN. ENDIF.
+      IF <line>-id IS INITIAL OR <line>-quantity <= 0.
+        RETURN.
+      ENDIF.
       INSERT <line>-id INTO TABLE ids.
-      IF sy-subrc <> 0. RETURN. ENDIF.
+      IF sy-subrc <> 0.
+        RETURN.
+      ENDIF.
     ENDLOOP.
     LOOP AT shipped INTO DATA(part).
       READ TABLE work-items ASSIGNING <line> WITH KEY id = part-id.
-      IF sy-subrc <> 0. RETURN. ENDIF.
-      IF part-unit <> <line>-unit OR part-quantity <= 0 OR part-quantity > <line>-quantity. RETURN. ENDIF.
+      IF sy-subrc <> 0.
+        RETURN.
+      ENDIF.
+      IF part-unit <> <line>-unit OR part-quantity <= 0 OR part-quantity > <line>-quantity.
+        RETURN.
+      ENDIF.
       <line>-quantity = <line>-quantity - part-quantity.
       CLEAR <line>-net_amount.
     ENDLOOP.
@@ -293,7 +469,9 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD settle.
-    IF total < 0 OR paid < 0 OR credited < 0. RETURN. ENDIF.
+    IF total < 0 OR paid < 0 OR credited < 0.
+      RETURN.
+    ENDIF.
     balance-valid = abap_true.
     balance-outstanding = total - paid - credited.
     IF balance-outstanding < 0.
@@ -301,6 +479,4 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       CLEAR balance-outstanding.
     ENDIF.
   ENDMETHOD.
-
-
 ENDCLASS.

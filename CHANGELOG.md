@@ -8,6 +8,16 @@ Fix the Word document of `render` and `compose`: a text with `&`, `<` or `>` (a 
 
 Fix the quotation without a validity date: with an empty `due` the PDF and the Word document said `Valid until 0000-00-00`. The line is left out now.
 
+Fix the line of issue date and order reference in the PDF and the Word document: a document without a buyer order ended it with `/`, one without an issue date started it with `0000-00-00`. The line names what the document has, and is left out without both.
+
+`successor` hands the issue date of an invoice on with its number, so a credit note names the date of the invoice it corrects (BT-26).
+
+`from_invoice` takes the type code 261, a self-billed credit note, as `CREDIT`. It became an `INVOICE`, and `compose` wrote it with the type code 380.
+
+The PDF prints the header of a brand that is not a complete valid profile, as the Word document does and as both do with the footer.
+
+Declare `ty_document` before the methods that use it.
+
 Build against abap-pdf 0.11.0, abap-einvoice 0.7.0, abap-docx, abap-label and abap-chart 0.6.1 and abap-html 0.3.0. Pull these versions with this one.
 
 ## 0.6.0
