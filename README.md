@@ -10,12 +10,12 @@ abap-templates is no longer a dependency: this package never called it. Its clas
 
 Install these dependencies with abapGit first. Use matching 702 branches on older systems.
 
-- [abap-einvoice](https://github.com/abap-documents/abap-einvoice/tree/596fb7d65b3173bc417a566e7bf684d830d42378)
-- [abap-pdf](https://github.com/abap-documents/abap-pdf/tree/951f3d98a392f13fb7ba9ceb1ee677898e7c1fbf)
-- [abap-docx](https://github.com/abap-documents/abap-docx/tree/bcb54c647f7ae7a64d6ab76d950551b88e91228c)
-- [abap-html](https://github.com/abap-documents/abap-html/tree/b2e59114dd8f1b4bf48eaca1b9d23cfc38dd85fc)
-- [abap-label](https://github.com/abap-documents/abap-label/tree/e3987fb03274f5dd8ba0fc3224eb3fe5e463d763)
-- [abap-chart](https://github.com/abap-documents/abap-chart/tree/220d0084b8abd822bd37fd32349da533dea42401)
+- [abap-einvoice](https://github.com/abap-documents/abap-einvoice/tree/5285dd8814431da17eb4bc7e6afd4c840d8b6b3d)
+- [abap-pdf](https://github.com/abap-documents/abap-pdf/tree/3e91ecfbf7395b7835b0e93eed42912b9de1423d)
+- [abap-docx](https://github.com/abap-documents/abap-docx/tree/9fb00611c905b375657fa29e17ec20f6143bb24e)
+- [abap-html](https://github.com/abap-documents/abap-html/tree/8dd095445caf5674d90ae69b34711754a64bf838)
+- [abap-label](https://github.com/abap-documents/abap-label/tree/58401f863e8c5e21f84227b3296f42a7ff56f9e5)
+- [abap-chart](https://github.com/abap-documents/abap-chart/tree/4bf5fc94b3b558191d127557776080e7a32ce202)
 
 Install this repository in its own package. Run `npm ci && npm test` for Standard and Cloud syntax and transpiled unit tests. CI also checks a downport. SAP activation, output devices and live services remain unverified.
 
