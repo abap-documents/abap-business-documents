@@ -31,6 +31,12 @@ CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
              adjustments TYPE zabapdoc_cl_adoc_einv=>ty_t_allowance_charge,
              notes       TYPE zabapdoc_cl_adoc_einv=>ty_t_note,
              attachments TYPE zabapdoc_cl_adoc_einv=>ty_t_attachment,
+             "! buyer reference (BT-10)
+             buyer_ref   TYPE string,
+             "! amount received so far (BT-113)
+             paid        TYPE zabapdoc_cl_adoc_einv=>ty_amount,
+             "! exemption reasons by tax category and rate; the amounts are calculated anew
+             taxes       TYPE zabapdoc_cl_adoc_einv=>ty_t_vat,
            END OF ty_document.
 
     TYPES: BEGIN OF ty_set,
@@ -44,6 +50,7 @@ CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
            END OF ty_set.
 
     "! The highest qualifying volume tier applies to every unit before the percentage reduction.
+    "! A negative quantity or price anywhere in the schedule returns 0.
     CLASS-METHODS price_for
       IMPORTING
         quantity     TYPE zabapdoc_cl_adoc_einv=>ty_quantity
@@ -53,6 +60,7 @@ CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
         VALUE(price) TYPE zabapdoc_cl_adoc_einv=>ty_price.
 
     "! Subtract posted shipments from the original quantities. Invalid input returns an initial document.
+    "! Allowances, charges, paid amount and rounding keep the share of what is left.
     CLASS-METHODS remaining
       IMPORTING
         source        TYPE ty_document
@@ -132,6 +140,38 @@ CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
         invoice       TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
       RETURNING
         VALUE(result) TYPE string.
+
+    "! A text for abap-docx whose tags are text, not markup.
+    CLASS-METHODS literal
+      IMPORTING
+        text          TYPE string
+      RETURNING
+        VALUE(result) TYPE string.
+
+    "! What is left of an amount: all of it less the share of the part that is gone. So the parts add up.
+    CLASS-METHODS share_left
+      IMPORTING
+        amount        TYPE zabapdoc_cl_adoc_einv=>ty_amount
+        left          TYPE zabapdoc_cl_adoc_einv=>ty_quantity
+        whole         TYPE zabapdoc_cl_adoc_einv=>ty_quantity
+      RETURNING
+        VALUE(result) TYPE zabapdoc_cl_adoc_einv=>ty_amount.
+
+    "! The net amount of the lines of a tax category and rate.
+    CLASS-METHODS net_of
+      IMPORTING
+        lines         TYPE zabapdoc_cl_adoc_einv=>ty_t_line
+        category      TYPE string
+        rate          TYPE zabapdoc_cl_adoc_einv=>ty_percent
+      RETURNING
+        VALUE(result) TYPE zabapdoc_cl_adoc_einv=>ty_quantity.
+
+    "! Reduce the amounts of the document to the share of the net amounts of its lines that are left.
+    CLASS-METHODS reduce_amounts
+      IMPORTING
+        source TYPE ty_document
+      CHANGING
+        work   TYPE ty_document.
 ENDCLASS.
 
 CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
@@ -154,7 +194,10 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       items       = invoice-t_line
       adjustments = invoice-t_allowance_charge
       notes       = invoice-t_note
-      attachments = invoice-t_attachment ).
+      attachments = invoice-t_attachment
+      buyer_ref   = invoice-buyer_reference
+      paid        = invoice-totals-paid
+      taxes       = invoice-t_vat ).
     " 261 is the self-billed credit note
     IF invoice-type_code = '381' OR invoice-type_code = '261'.
       doc-kind = 'CREDIT'.
@@ -181,6 +224,17 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     invoice-t_note = doc-notes.
     invoice-t_attachment = doc-attachments.
     invoice-t_allowance_charge = doc-adjustments.
+    " fields that came later: a document without them leaves them to the base
+    IF doc-buyer_ref IS NOT INITIAL.
+      invoice-buyer_reference = doc-buyer_ref.
+    ENDIF.
+    IF doc-taxes IS NOT INITIAL.
+      invoice-t_vat = doc-taxes.
+    ENDIF.
+    " the base of a credit note is the invoice: what was paid for that one does not reduce the credit
+    IF doc-paid IS NOT INITIAL OR doc-kind = 'CREDIT'.
+      invoice-totals-paid = doc-paid.
+    ENDIF.
     CASE doc-kind.
       WHEN 'QUOTE'.
         title = 'Quotation'.
@@ -267,7 +321,7 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     IF heading IS INITIAL.
       doc->heading( `Order confirmation` ).
     ELSE.
-      doc->heading( heading ).
+      doc->heading( literal( heading ) ).
     ENDIF.
     IF brand-header IS NOT INITIAL.
       INSERT brand-header INTO TABLE paragraphs.
@@ -327,8 +381,7 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       INSERT brand-footer INTO TABLE paragraphs.
     ENDIF.
     LOOP AT paragraphs INTO DATA(part).
-      " as it is: abap-docx escapes the text of a paragraph itself
-      doc->paragraph( part ).
+      doc->paragraph( literal( part ) ).
     ENDLOOP.
     result-word = doc->render( ).
     IF heading IS NOT INITIAL.
@@ -354,6 +407,12 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     ELSE.
       result = |{ invoice-issue_date DATE = ISO } / { invoice-order_ref }|.
     ENDIF.
+  ENDMETHOD.
+
+  METHOD literal.
+    " abap-docx escapes &, < and > itself, but reads <b> or <br> as markup. An empty tag
+    " after each < separates it from what follows: neither is a tag any more
+    result = replace( val = text sub = `<` with = `<<i></i>` occ = 0 ).
   ENDMETHOD.
 
   METHOD packing_slip.
@@ -422,7 +481,17 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
         INSERT VALUE #( number = source-number issue_date = source-issued ) INTO TABLE result-preceding.
     ENDCASE.
     result-number = number.
-    result-payment-remittance = number.
+    IF kind = 'REMINDER' OR kind = 'DUNNING'.
+      " the buyer still pays the invoice, under its reference
+      IF result-payment-remittance IS INITIAL.
+        result-payment-remittance = source-number.
+      ENDIF.
+    ELSE.
+      result-payment-remittance = number.
+    ENDIF.
+    IF kind = 'CREDIT'.
+      CLEAR result-paid.
+    ENDIF.
   ENDMETHOD.
 
   METHOD price_for.
@@ -430,14 +499,13 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       RETURN.
     ENDIF.
     LOOP AT tiers INTO DATA(tier).
-      IF tier-minimum > quantity.
-        EXIT.
-      ENDIF.
       IF tier-price < 0 OR tier-minimum < 0.
         CLEAR price.
         RETURN.
       ENDIF.
-      price = tier-price * ( 100 - discount ) / 100.
+      IF tier-minimum <= quantity.
+        price = tier-price * ( 100 - discount ) / 100.
+      ENDIF.
     ENDLOOP.
   ENDMETHOD.
 
@@ -464,8 +532,71 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       <line>-quantity = <line>-quantity - part-quantity.
       CLEAR <line>-net_amount.
     ENDLOOP.
+    IF shipped IS NOT INITIAL.
+      reduce_amounts( EXPORTING source = source CHANGING work = work ).
+    ENDIF.
     DELETE work-items WHERE quantity = 0.
+    IF work-items IS INITIAL.
+      " also where the lines have no price to share the amounts by
+      CLEAR: work-adjustments, work-paid, work-rounding.
+    ENDIF.
     result = work.
+  ENDMETHOD.
+
+  METHOD share_left.
+    result = amount.
+    IF whole = 0.
+      RETURN.
+    ENDIF.
+    DATA(gone) = CONV zabapdoc_cl_adoc_einv=>ty_amount( amount * ( whole - left ) / whole ).
+    result = amount - gone.
+  ENDMETHOD.
+
+  METHOD net_of.
+    LOOP AT lines INTO DATA(line) WHERE vat_category = category AND vat_rate = rate.
+      result = result + line-net_amount.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD reduce_amounts.
+    " the amounts of source: an allowance can be given by base and percentage alone
+    DATA(before) = zabapdoc_cl_adoc_einv=>calculate( VALUE #(
+      t_line = source-items t_allowance_charge = source-adjustments ) ).
+    LOOP AT work-items ASSIGNING FIELD-SYMBOL(<line>).
+      DATA(old) = before-t_line[ sy-tabix ].
+      IF <line>-quantity = old-quantity.
+        CONTINUE.
+      ENDIF.
+      <line>-t_allowance_charge = old-t_allowance_charge.
+      LOOP AT <line>-t_allowance_charge ASSIGNING FIELD-SYMBOL(<part>).
+        <part>-amount = share_left( amount = <part>-amount left = <line>-quantity whole = old-quantity ).
+        <part>-base_amount = share_left( amount = <part>-base_amount left = <line>-quantity whole = old-quantity ).
+      ENDLOOP.
+    ENDLOOP.
+    DATA(after) = zabapdoc_cl_adoc_einv=>calculate( VALUE #( t_line = work-items ) ).
+    work-adjustments = before-t_allowance_charge.
+    LOOP AT work-adjustments ASSIGNING FIELD-SYMBOL(<adjustment>).
+      " by the lines of the same tax rate, so that the taxable amount of a rate keeps its sign
+      DATA(whole) = net_of(
+        lines    = before-t_line
+        category = <adjustment>-vat_category
+        rate     = <adjustment>-vat_rate ).
+      DATA(left) = net_of(
+        lines    = after-t_line
+        category = <adjustment>-vat_category
+        rate     = <adjustment>-vat_rate ).
+      <adjustment>-amount = share_left( amount = <adjustment>-amount left = left whole = whole ).
+      <adjustment>-base_amount = share_left( amount = <adjustment>-base_amount left = left whole = whole ).
+    ENDLOOP.
+    work-paid = share_left(
+      amount = source-paid
+      left   = CONV #( after-totals-line_total )
+      whole  = CONV #( before-totals-line_total ) ).
+    work-rounding = share_left(
+      amount = source-rounding
+      left   = CONV #( after-totals-line_total )
+      whole  = CONV #( before-totals-line_total ) ).
+    DELETE work-adjustments WHERE amount = 0.
   ENDMETHOD.
 
   METHOD settle.
