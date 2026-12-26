@@ -39,7 +39,7 @@ Use `packing_slip( files-invoice )` for a separate list of item IDs, description
 
 Add typed document composition, optional design profiles and XML reconciliation. Existing render calls are supported.
 
-Use `from_invoice` to project shared fields. Pass the original invoice as `base` to preserve profile-specific data. Set kind to QUOTE, ORDER, PURCHASE, DUNNING, PROFORMA or REMINDER for titled commercial summaries. DELIVERY and RETURN produce a price-free PDF only. INVOICE and CREDIT also generate invoice XML. Check `verify` and use an independent validator before external use. The printouts are summaries. These examples do not implement customer-specific legal wording or accounting postings.
+Use `from_invoice` to project shared fields. Pass the original invoice as `base` to preserve profile-specific data. The type codes 381 and 261 give the kind CREDIT, every other one INVOICE. `compose` writes the type code 380 for INVOICE and 381 for CREDIT, whatever `base` holds. Set kind to QUOTE, ORDER, PURCHASE, DUNNING, PROFORMA or REMINDER for titled commercial summaries. DELIVERY and RETURN produce a price-free PDF only, and an unknown kind produces nothing. INVOICE and CREDIT also generate invoice XML. Check `verify` and use an independent validator before external use. The printouts are summaries. These examples do not implement customer-specific legal wording or accounting postings.
 
 ```abap
 DATA(base) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
