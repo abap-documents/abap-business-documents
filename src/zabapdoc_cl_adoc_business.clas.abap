@@ -207,28 +207,28 @@ ENDCLASS.
 
 CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
   METHOD from_invoice.
-    doc = VALUE #(
-      kind        = `INVOICE`
-      number      = invoice-number
-      buyer_order = invoice-order_ref
-      sales_order = invoice-sales_order_ref
-      shipment    = invoice-despatch_advice_ref
-      preceding   = invoice-t_preceding
-      rounding    = invoice-totals-rounding
-      currency    = invoice-currency
-      issued      = invoice-issue_date
-      due         = invoice-due_date
-      seller      = invoice-seller
-      buyer       = invoice-buyer
-      shipping    = invoice-delivery
-      payment     = invoice-payment
-      items       = invoice-t_line
-      adjustments = invoice-t_allowance_charge
-      notes       = invoice-t_note
-      attachments = invoice-t_attachment
-      buyer_ref   = invoice-buyer_reference
-      paid        = invoice-totals-paid
-      taxes       = invoice-t_vat ).
+    CLEAR doc.
+    doc-kind = `INVOICE`.
+    doc-number = invoice-number.
+    doc-buyer_order = invoice-order_ref.
+    doc-sales_order = invoice-sales_order_ref.
+    doc-shipment = invoice-despatch_advice_ref.
+    doc-preceding = invoice-t_preceding.
+    doc-rounding = invoice-totals-rounding.
+    doc-currency = invoice-currency.
+    doc-issued = invoice-issue_date.
+    doc-due = invoice-due_date.
+    doc-seller = invoice-seller.
+    doc-buyer = invoice-buyer.
+    doc-shipping = invoice-delivery.
+    doc-payment = invoice-payment.
+    doc-items = invoice-t_line.
+    doc-adjustments = invoice-t_allowance_charge.
+    doc-notes = invoice-t_note.
+    doc-attachments = invoice-t_attachment.
+    doc-buyer_ref = invoice-buyer_reference.
+    doc-paid = invoice-totals-paid.
+    doc-taxes = invoice-t_vat.
     " 261 is the self-billed credit note
     IF invoice-type_code = '381' OR invoice-type_code = '261'.
       doc-kind = 'CREDIT'.
@@ -236,7 +236,8 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD compose.
-    DATA(invoice) = base.
+    DATA invoice LIKE base.
+    invoice = base.
     DATA title TYPE string.
     invoice-number = doc-number.
     invoice-currency = doc-currency.
@@ -305,37 +306,66 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
 
   METHOD verify.
     IF files-xml IS INITIAL.
-      INSERT VALUE #( severity = `E` code = `NO_XML` ) INTO TABLE issues.
+      DATA temp72 TYPE zabapdoc_cl_adoc_checks=>ty_issue.
+      CLEAR temp72.
+      temp72-severity = `E`.
+      temp72-code = `NO_XML`.
+      INSERT temp72 INTO TABLE issues.
       RETURN.
     ENDIF.
-    DATA(x) = zabapdoc_cl_adoc_einv=>read( files-xml ).
-    DATA(m) = files-invoice.
+    DATA x TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice.
+    x = zabapdoc_cl_adoc_einv=>read( files-xml ).
+    DATA m LIKE files-invoice.
+    m = files-invoice.
+    DATA temp73 TYPE zabapdoc_cl_adoc_checks=>ty_record.
+    CLEAR temp73.
+    temp73-number = m-number.
+    temp73-currency = m-currency.
+    temp73-positions = lines( m-t_line ).
+    temp73-net = m-totals-net_total.
+    temp73-tax = m-totals-vat_total.
+    temp73-gross = m-totals-gross_total.
+    DATA temp28 TYPE zabapdoc_cl_adoc_checks=>ty_records.
+    CLEAR temp28.
+    DATA temp29 LIKE LINE OF temp28.
+    temp29-format = `XML`.
+    temp29-number = x-number.
+    temp29-currency = x-currency.
+    temp29-positions = lines( x-t_line ).
+    temp29-net = x-totals-net_total.
+    temp29-tax = x-totals-vat_total.
+    temp29-gross = x-totals-gross_total.
+    temp29-bytes = xstrlen( files-xml ).
+    INSERT temp29 INTO TABLE temp28.
     issues = zabapdoc_cl_adoc_checks=>compare(
-      reference = VALUE #( number = m-number currency = m-currency positions = lines( m-t_line )
-        net = m-totals-net_total tax = m-totals-vat_total gross = m-totals-gross_total )
-      documents = VALUE #( ( format = `XML` number = x-number currency = x-currency positions = lines( x-t_line )
-        net = x-totals-net_total tax = x-totals-vat_total gross = x-totals-gross_total
-        bytes = xstrlen( files-xml ) ) ) ).
+      reference = temp73
+      documents = temp28 ).
   ENDMETHOD.
 
   METHOD render.
-    DATA(model) = zabapdoc_cl_adoc_einv=>calculate( invoice ).
+    DATA model TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice.
+    model = zabapdoc_cl_adoc_einv=>calculate( invoice ).
     DATA paragraphs TYPE string_table.
     DATA rows TYPE zabapdoc_cl_adoc_html=>ty_t_rows.
     TYPES: BEGIN OF ty_point,
              category TYPE string,
              amount   TYPE p LENGTH 16 DECIMALS 2,
            END OF ty_point.
-    DATA points TYPE STANDARD TABLE OF ty_point WITH EMPTY KEY.
+    TYPES temp3 TYPE STANDARD TABLE OF ty_point WITH DEFAULT KEY.
+DATA points TYPE temp3.
     result-invoice = model.
     IF heading IS INITIAL OR heading = 'Invoice' OR heading = 'Credit note'.
       result-xml = zabapdoc_cl_adoc_einv=>write( invoice = model profile = zabapdoc_cl_adoc_einv=>profiles-xrechnung ).
     ENDIF.
-    DATA(title) = |{ model-number } / { model-buyer-name }|.
-    DATA(pdf) = zabapdoc_cl_adoc_pdf=>create( ).
-    DATA(layout) = NEW zabapdoc_cl_adoc_pdf_layout( pdf ).
+    DATA title TYPE string.
+    title = |{ model-number } / { model-buyer-name }|.
+    DATA pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    pdf = zabapdoc_cl_adoc_pdf=>create( ).
+    DATA layout TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
+    CREATE OBJECT layout TYPE zabapdoc_cl_adoc_pdf_layout EXPORTING PDF = pdf.
     layout->set_font( font = pdf->font( ) size = 11 ).
-    DATA(color) = `#176657`.
+    DATA color TYPE string.
+    color = `#176657`.
     IF zabapdoc_cl_adoc_brand=>valid( brand ) = abap_true.
       color = brand-primary.
     ENDIF.
@@ -347,7 +377,8 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     ELSE.
       layout->text( heading )->text( title )->text( model-seller-name ).
     ENDIF.
-    DATA(doc) = zabapdoc_cl_adoc_docx=>create( ).
+    DATA doc TYPE REF TO zabapdoc_cl_adoc_docx_doc.
+    doc = zabapdoc_cl_adoc_docx=>create( ).
     IF heading IS INITIAL.
       doc->heading( `Order confirmation` ).
     ELSE.
@@ -359,53 +390,103 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     INSERT title INTO TABLE paragraphs.
     IF heading IS NOT INITIAL.
       INSERT model-seller-name INTO TABLE paragraphs.
-      DATA(origin) = reference_line( model ).
+      DATA origin TYPE string.
+      origin = reference_line( model ).
       IF origin IS NOT INITIAL.
         layout->text( origin ).
         INSERT origin INTO TABLE paragraphs.
       ENDIF.
       IF heading = 'Quotation' AND model-due_date IS NOT INITIAL.
-        DATA(validity) = |Valid until { model-due_date DATE = ISO }|.
+        DATA validity TYPE string.
+        validity = |Valid until { model-due_date DATE = ISO }|.
         layout->text( validity ).
         INSERT validity INTO TABLE paragraphs.
       ENDIF.
     ENDIF.
-    LOOP AT model-t_line INTO DATA(item).
-      DATA(amount) = |{ item-net_amount DECIMALS = 2 NUMBER = RAW } { model-currency }|.
-      DATA(line) = |{ item-id }  { item-name } x { quantity_text( item-quantity ) }  { amount }|.
+    DATA item LIKE LINE OF model-t_line.
+    LOOP AT model-t_line INTO item.
+      DATA amount TYPE string.
+      amount = |{ item-net_amount DECIMALS = 2 NUMBER = RAW } { model-currency }|.
+      DATA line TYPE string.
+      line = |{ item-id }  { item-name } x { quantity_text( item-quantity ) }  { amount }|.
       layout->text( line ).
       INSERT line INTO TABLE paragraphs.
-      INSERT VALUE #( label = item-name value = amount ) INTO TABLE rows.
-      INSERT VALUE #( category = item-id amount = item-net_amount ) INTO TABLE points.
+      DATA temp74 TYPE zabapdoc_cl_adoc_html=>ty_s_row.
+      CLEAR temp74.
+      temp74-label = item-name.
+      temp74-value = amount.
+      INSERT temp74 INTO TABLE rows.
+      DATA temp75 TYPE ty_point.
+      CLEAR temp75.
+      temp75-category = item-id.
+      temp75-amount = item-net_amount.
+      INSERT temp75 INTO TABLE points.
     ENDLOOP.
     print( EXPORTING lines = adjustments( model ) layout = layout
            CHANGING paragraphs = paragraphs rows = rows ).
-    result-svg = zabapdoc_cl_adoc_chart=>svg( data = points config = VALUE #(
-      title = |Net by line / { model-currency }| type = `BAR` category = `CATEGORY`
-      t_series = VALUE #( ( field = `AMOUNT` label = `Net` color = color ) ) ) ).
-    DATA(caption) = SWITCH string( heading
-      WHEN 'Quotation' THEN 'Quotation total'
-      WHEN 'Order confirmation' THEN 'Order total'
-      WHEN 'Purchase order' THEN 'Purchase total'
-      WHEN 'Pro forma invoice' THEN 'Indicative total'
-      WHEN 'Credit note' THEN 'Credit total'
-      WHEN 'Payment demand' OR 'Payment reminder' THEN 'Outstanding balance'
-      ELSE 'Amount due' ).
+    DATA temp76 TYPE zabapdoc_cl_adoc_chart=>ty_s_config.
+    CLEAR temp76.
+    temp76-title = |Net by line / { model-currency }|.
+    temp76-type = `BAR`.
+    temp76-category = `CATEGORY`.
+    DATA temp30 TYPE zabapdoc_cl_adoc_chart=>ty_t_series.
+    CLEAR temp30.
+    DATA temp31 LIKE LINE OF temp30.
+    temp31-field = `AMOUNT`.
+    temp31-label = `Net`.
+    temp31-color = color.
+    INSERT temp31 INTO TABLE temp30.
+    temp76-t_series = temp30.
+    result-svg = zabapdoc_cl_adoc_chart=>svg( data = points config = temp76 ).
+    DATA temp77 TYPE string.
+    CASE heading.
+      WHEN 'Quotation'.
+        temp77 = 'Quotation total'.
+      WHEN 'Order confirmation'.
+        temp77 = 'Order total'.
+      WHEN 'Purchase order'.
+        temp77 = 'Purchase total'.
+      WHEN 'Pro forma invoice'.
+        temp77 = 'Indicative total'.
+      WHEN 'Credit note'.
+        temp77 = 'Credit total'.
+      WHEN 'Payment demand' OR 'Payment reminder'.
+        temp77 = 'Outstanding balance'.
+      WHEN OTHERS.
+        temp77 = 'Amount due'.
+    ENDCASE.
+    DATA caption LIKE temp77.
+    caption = temp77.
     " a total is what the document is worth; what is still open of it is for the other two
-    DATA(sum) = COND zabapdoc_cl_adoc_einv=>ty_amount(
-      WHEN caption CP `*total` THEN model-totals-due + model-totals-paid
-      ELSE model-totals-due ).
-    DATA(due) = |{ caption } { sum DECIMALS = 2 NUMBER = RAW } { model-currency }|.
+    DATA temp78 TYPE zabapdoc_cl_adoc_einv=>ty_amount.
+    IF caption CP `*total`.
+      temp78 = model-totals-due + model-totals-paid.
+    ELSE.
+      temp78 = model-totals-due.
+    ENDIF.
+    DATA sum LIKE temp78.
+    sum = temp78.
+    DATA due TYPE string.
+    due = |{ caption } { sum DECIMALS = 2 NUMBER = RAW } { model-currency }|.
     IF heading IS NOT INITIAL.
-      DATA(summary) = |Net { model-totals-net_total NUMBER = RAW } / VAT { model-totals-vat_total NUMBER = RAW } |
+      DATA summary TYPE string.
+      summary = |Net { model-totals-net_total NUMBER = RAW } / VAT { model-totals-vat_total NUMBER = RAW } |
         && model-currency.
       layout->text( summary ).
       INSERT summary INTO TABLE paragraphs.
-      INSERT VALUE #( label = `Net`
-                      value = |{ model-totals-net_total NUMBER = RAW } { model-currency }| ) INTO TABLE rows.
-      INSERT VALUE #( label = `VAT`
-                      value = |{ model-totals-vat_total NUMBER = RAW } { model-currency }| ) INTO TABLE rows.
-      print( EXPORTING lines = settlement( invoice = model open = xsdbool( caption NP `*total` ) ) layout = layout
+      DATA temp79 TYPE zabapdoc_cl_adoc_html=>ty_s_row.
+      CLEAR temp79.
+      temp79-label = `Net`.
+      temp79-value = |{ model-totals-net_total NUMBER = RAW } { model-currency }|.
+      INSERT temp79 INTO TABLE rows.
+      DATA temp80 TYPE zabapdoc_cl_adoc_html=>ty_s_row.
+      CLEAR temp80.
+      temp80-label = `VAT`.
+      temp80-value = |{ model-totals-vat_total NUMBER = RAW } { model-currency }|.
+      INSERT temp80 INTO TABLE rows.
+      DATA temp22 TYPE xsdboolean.
+      temp22 = boolc( caption NP `*total` ).
+      print( EXPORTING lines = settlement( invoice = model open = temp22 ) layout = layout
              CHANGING paragraphs = paragraphs rows = rows ).
       IF model-payment-terms IS NOT INITIAL AND ( heading = 'Invoice' OR heading CP 'Payment*' ).
         layout->text( model-payment-terms ).
@@ -422,7 +503,8 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     IF brand-footer IS NOT INITIAL.
       INSERT brand-footer INTO TABLE paragraphs.
     ENDIF.
-    LOOP AT paragraphs INTO DATA(part).
+    DATA part LIKE LINE OF paragraphs.
+    LOOP AT paragraphs INTO part.
       doc->paragraph( literal( part ) ).
     ENDLOOP.
     result-word = doc->render( ).
@@ -434,7 +516,8 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       introduction = model-seller-name
       rows         = rows
       footer       = due ).
-    DATA(label) = zabapdoc_cl_adoc_label=>create( width = 100 height = 50 resolution = 8 ).
+    DATA label TYPE REF TO zabapdoc_cl_adoc_label.
+    label = zabapdoc_cl_adoc_label=>create( width = 100 height = 50 resolution = 8 ).
     label->text( x = 4 y = 4 height = 4 text = model-number ).
     label->text( x = 4 y = 12 height = 4 text = model-buyer-name ).
     label->barcode( type = `QR` x = 4 y = 20 module = `0.4` data = model-number ).
@@ -442,8 +525,10 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD print.
-    LOOP AT lines INTO DATA(row).
-      DATA(line) = |{ row-label }  { row-value }|.
+    DATA row LIKE LINE OF lines.
+    LOOP AT lines INTO row.
+      DATA line TYPE string.
+      line = |{ row-label }  { row-value }|.
       layout->text( line ).
       INSERT line INTO TABLE paragraphs.
       INSERT row INTO TABLE rows.
@@ -451,24 +536,46 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD adjustments.
-    LOOP AT invoice-t_allowance_charge INTO DATA(row).
-      DATA(amount) = COND zabapdoc_cl_adoc_einv=>ty_amount( WHEN row-charge = abap_true THEN row-amount
-                                                            ELSE - row-amount ).
-      INSERT VALUE #( label = COND #( WHEN row-reason IS NOT INITIAL THEN row-reason
-                                      WHEN row-charge = abap_true THEN `Charge`
-                                      ELSE `Allowance` )
-                      value = |{ amount NUMBER = RAW } { invoice-currency }| ) INTO TABLE result.
+    DATA row LIKE LINE OF invoice-t_allowance_charge.
+    LOOP AT invoice-t_allowance_charge INTO row.
+      DATA temp81 TYPE zabapdoc_cl_adoc_einv=>ty_amount.
+      IF row-charge = abap_true.
+        temp81 = row-amount.
+      ELSE.
+        temp81 = - row-amount.
+      ENDIF.
+      DATA amount LIKE temp81.
+      amount = temp81.
+      DATA temp82 TYPE zabapdoc_cl_adoc_html=>ty_s_row.
+      CLEAR temp82.
+      DATA temp32 TYPE zabapdoc_cl_adoc_html=>ty_s_row-label.
+      IF row-reason IS NOT INITIAL.
+        temp32 = row-reason.
+      ELSEIF row-charge = abap_true.
+        temp32 = `Charge`.
+      ELSE.
+        temp32 = `Allowance`.
+      ENDIF.
+      temp82-label = temp32.
+      temp82-value = |{ amount NUMBER = RAW } { invoice-currency }|.
+      INSERT temp82 INTO TABLE result.
     ENDLOOP.
   ENDMETHOD.
 
   METHOD settlement.
     IF invoice-totals-rounding IS NOT INITIAL.
-      INSERT VALUE #( label = `Rounding`
-                      value = |{ invoice-totals-rounding NUMBER = RAW } { invoice-currency }| ) INTO TABLE result.
+      DATA temp83 TYPE zabapdoc_cl_adoc_html=>ty_s_row.
+      CLEAR temp83.
+      temp83-label = `Rounding`.
+      temp83-value = |{ invoice-totals-rounding NUMBER = RAW } { invoice-currency }|.
+      INSERT temp83 INTO TABLE result.
     ENDIF.
     IF open = abap_true AND invoice-totals-paid IS NOT INITIAL.
-      INSERT VALUE #( label = `Paid`
-                      value = |{ - invoice-totals-paid NUMBER = RAW DECIMALS = 2 } { invoice-currency }| )
+      DATA temp84 TYPE zabapdoc_cl_adoc_html=>ty_s_row.
+      CLEAR temp84.
+      temp84-label = `Paid`.
+      temp84-value = |{ - invoice-totals-paid NUMBER = RAW DECIMALS = 2 } { invoice-currency }|.
+      INSERT temp84
              INTO TABLE result.
     ENDIF.
   ENDMETHOD.
@@ -496,25 +603,52 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD packing_slip.
-    DATA(pdf) = zabapdoc_cl_adoc_pdf=>create( ).
-    DATA(layout) = NEW zabapdoc_cl_adoc_pdf_layout( pdf ).
+    DATA pdf TYPE REF TO zabapdoc_cl_adoc_pdf.
+    pdf = zabapdoc_cl_adoc_pdf=>create( ).
+    DATA layout TYPE REF TO zabapdoc_cl_adoc_pdf_layout.
+    CREATE OBJECT layout TYPE zabapdoc_cl_adoc_pdf_layout EXPORTING PDF = pdf.
     DATA rows TYPE zabapdoc_cl_adoc_pdf_layout=>ty_t_text_row.
     layout->set_font( font = pdf->font( ) size = 11 ).
     layout->text( heading )->text( |{ invoice-number } / { invoice-buyer-name }| ).
-    LOOP AT invoice-t_line INTO DATA(item).
+    DATA item LIKE LINE OF invoice-t_line.
+    LOOP AT invoice-t_line INTO item.
       " a cell of the table is one text: a line break or a tab has no glyph
-      DATA(name) = replace( val = item-name sub = |\r\n| with = ` ` occ = 0 ).
+      DATA name TYPE string.
+      name = replace( val = item-name sub = |\r\n| with = ` ` occ = 0 ).
       name = translate( val = name from = |\r\n\t| to = `   ` ).
-      INSERT VALUE #( ( item-id ) ( name ) ( |{ quantity_text( item-quantity ) } { item-unit }| ) ) INTO TABLE rows.
+      DATA temp85 TYPE string_table.
+      CLEAR temp85.
+      INSERT item-id INTO TABLE temp85.
+      INSERT name INTO TABLE temp85.
+      DATA temp33 LIKE LINE OF temp85.
+      temp33 = |{ quantity_text( item-quantity ) } { item-unit }|.
+      INSERT temp33 INTO TABLE temp85.
+      INSERT temp85 INTO TABLE rows.
     ENDLOOP.
-    layout->table_text( columns = VALUE #( ( title = `ID` ) ( title = `Item` ) ( title = `Quantity` ) ) rows = rows ).
+    DATA temp87 TYPE zabapdoc_cl_adoc_pdf_layout=>ty_t_column.
+    CLEAR temp87.
+    DATA temp88 LIKE LINE OF temp87.
+    temp88-title = `ID`.
+    INSERT temp88 INTO TABLE temp87.
+    temp88-title = `Item`.
+    INSERT temp88 INTO TABLE temp87.
+    temp88-title = `Quantity`.
+    INSERT temp88 INTO TABLE temp87.
+    layout->table_text( columns = temp87 rows = rows ).
     layout->finish( ).
     result = pdf->render( ).
   ENDMETHOD.
 
   METHOD print_set.
+    DATA temp89 TYPE zabapdoc_cl_adoc_pdf=>ty_sources.
+    CLEAR temp89.
+    DATA temp90 LIKE LINE OF temp89.
+    temp90-content = files-pdf.
+    INSERT temp90 INTO TABLE temp89.
+    temp90-content = packing_slip( files-invoice ).
+    INSERT temp90 INTO TABLE temp89.
     result = zabapdoc_cl_adoc_pdf=>assemble(
-      sources = VALUE #( ( content = files-pdf ) ( content = packing_slip( files-invoice ) ) )
+      sources = temp89
       stamp   = stamp ).
   ENDMETHOD.
 
@@ -564,7 +698,11 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       WHEN 'DELIVERY'.
         result-shipment = source-number.
       WHEN 'INVOICE'.
-        INSERT VALUE #( number = source-number issue_date = source-issued ) INTO TABLE result-preceding.
+        DATA temp91 TYPE zabapdoc_cl_adoc_einv=>ty_s_preceding.
+        CLEAR temp91.
+        temp91-number = source-number.
+        temp91-issue_date = source-issued.
+        INSERT temp91 INTO TABLE result-preceding.
     ENDCASE.
     result-number = number.
     IF kind = 'REMINDER' OR kind = 'DUNNING'.
@@ -584,7 +722,8 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     IF quantity <= 0 OR discount < 0 OR discount > 100.
       RETURN.
     ENDIF.
-    LOOP AT tiers INTO DATA(tier).
+    DATA tier LIKE LINE OF tiers.
+    LOOP AT tiers INTO tier.
       IF tier-price < 0 OR tier-minimum < 0.
         CLEAR price.
         RETURN.
@@ -596,9 +735,12 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD remaining.
-    DATA(work) = source.
-    DATA ids TYPE SORTED TABLE OF string WITH UNIQUE KEY table_line.
-    LOOP AT work-items ASSIGNING FIELD-SYMBOL(<line>).
+    DATA work LIKE source.
+    work = source.
+    TYPES temp4 TYPE SORTED TABLE OF string WITH UNIQUE KEY table_line.
+DATA ids TYPE temp4.
+    FIELD-SYMBOLS <line> LIKE LINE OF work-items.
+    LOOP AT work-items ASSIGNING <line>.
       IF <line>-id IS INITIAL OR <line>-quantity <= 0.
         RETURN.
       ENDIF.
@@ -607,7 +749,8 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
         RETURN.
       ENDIF.
     ENDLOOP.
-    LOOP AT shipped INTO DATA(part).
+    DATA part LIKE LINE OF shipped.
+    LOOP AT shipped INTO part.
       READ TABLE work-items ASSIGNING <line> WITH KEY id = part-id.
       IF sy-subrc <> 0.
         RETURN.
@@ -634,56 +777,90 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     IF whole = 0.
       RETURN.
     ENDIF.
-    DATA(gone) = CONV zabapdoc_cl_adoc_einv=>ty_amount( amount * ( whole - left ) / whole ).
+    DATA temp92 TYPE zabapdoc_cl_adoc_einv=>ty_amount.
+    temp92 = amount * ( whole - left ) / whole.
+    DATA gone LIKE temp92.
+    gone = temp92.
     result = amount - gone.
   ENDMETHOD.
 
   METHOD net_of.
-    LOOP AT lines INTO DATA(line) WHERE vat_category = category AND vat_rate = rate.
+    DATA line LIKE LINE OF lines.
+    LOOP AT lines INTO line WHERE vat_category = category AND vat_rate = rate.
       result = result + line-net_amount.
     ENDLOOP.
   ENDMETHOD.
 
   METHOD reduce_amounts.
     " the amounts of source: an allowance can be given by base and percentage alone
-    DATA(before) = zabapdoc_cl_adoc_einv=>calculate( VALUE #(
-      t_line = source-items t_allowance_charge = source-adjustments ) ).
-    LOOP AT work-items ASSIGNING FIELD-SYMBOL(<line>).
-      DATA(old) = before-t_line[ sy-tabix ].
+    DATA temp93 TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice.
+    CLEAR temp93.
+    temp93-t_line = source-items.
+    temp93-t_allowance_charge = source-adjustments.
+    DATA before TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice.
+    before = zabapdoc_cl_adoc_einv=>calculate( temp93 ).
+    FIELD-SYMBOLS <line> LIKE LINE OF work-items.
+    LOOP AT work-items ASSIGNING <line>.
+      DATA old TYPE zabapdoc_cl_adoc_einv=>ty_s_line.
+      FIELD-SYMBOLS <temp34> LIKE LINE OF before-t_line.
+      DATA temp35 LIKE sy-tabix.
+      temp35 = sy-tabix.
+      READ TABLE before-t_line INDEX sy-tabix ASSIGNING <temp34>.
+      sy-tabix = temp35.
+      IF sy-subrc <> 0.
+        ASSERT 1 = 0.
+      ENDIF.
+      old = <temp34>.
       IF <line>-quantity = old-quantity.
         CONTINUE.
       ENDIF.
       <line>-t_allowance_charge = old-t_allowance_charge.
-      LOOP AT <line>-t_allowance_charge ASSIGNING FIELD-SYMBOL(<part>).
+      FIELD-SYMBOLS <part> LIKE LINE OF <line>-t_allowance_charge.
+      LOOP AT <line>-t_allowance_charge ASSIGNING <part>.
         <part>-amount = share_left( amount = <part>-amount left = <line>-quantity whole = old-quantity ).
         <part>-base_amount = share_left( amount = <part>-base_amount left = <line>-quantity whole = old-quantity ).
       ENDLOOP.
       " calculate( ) would make an amount again of the base and the percentage
       DELETE <line>-t_allowance_charge WHERE amount = 0.
     ENDLOOP.
-    DATA(after) = zabapdoc_cl_adoc_einv=>calculate( VALUE #( t_line = work-items ) ).
+    DATA temp94 TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice.
+    CLEAR temp94.
+    temp94-t_line = work-items.
+    DATA after TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice.
+    after = zabapdoc_cl_adoc_einv=>calculate( temp94 ).
     work-adjustments = before-t_allowance_charge.
-    LOOP AT work-adjustments ASSIGNING FIELD-SYMBOL(<adjustment>).
+    FIELD-SYMBOLS <adjustment> LIKE LINE OF work-adjustments.
+    LOOP AT work-adjustments ASSIGNING <adjustment>.
       " by the lines of the same tax rate, so that the taxable amount of a rate keeps its sign
-      DATA(whole) = net_of(
+      DATA whole TYPE zabapdoc_cl_adoc_einv=>ty_quantity.
+      whole = net_of(
         lines    = before-t_line
         category = <adjustment>-vat_category
         rate     = <adjustment>-vat_rate ).
-      DATA(left) = net_of(
+      DATA left TYPE zabapdoc_cl_adoc_einv=>ty_quantity.
+      left = net_of(
         lines    = after-t_line
         category = <adjustment>-vat_category
         rate     = <adjustment>-vat_rate ).
       <adjustment>-amount = share_left( amount = <adjustment>-amount left = left whole = whole ).
       <adjustment>-base_amount = share_left( amount = <adjustment>-base_amount left = left whole = whole ).
     ENDLOOP.
+    DATA temp95 TYPE zabapdoc_cl_adoc_einv=>ty_quantity.
+    temp95 = after-totals-line_total.
+    DATA temp36 TYPE zabapdoc_cl_adoc_einv=>ty_quantity.
+    temp36 = before-totals-line_total.
     work-paid = share_left(
       amount = source-paid
-      left   = CONV #( after-totals-line_total )
-      whole  = CONV #( before-totals-line_total ) ).
+      left   = temp95
+      whole  = temp36 ).
+    DATA temp96 TYPE zabapdoc_cl_adoc_einv=>ty_quantity.
+    temp96 = after-totals-line_total.
+    DATA temp37 TYPE zabapdoc_cl_adoc_einv=>ty_quantity.
+    temp37 = before-totals-line_total.
     work-rounding = share_left(
       amount = source-rounding
-      left   = CONV #( after-totals-line_total )
-      whole  = CONV #( before-totals-line_total ) ).
+      left   = temp96
+      whole  = temp37 ).
     DELETE work-adjustments WHERE amount = 0.
   ENDMETHOD.
 
