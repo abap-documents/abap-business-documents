@@ -134,6 +134,30 @@ CLASS zabapdoc_cl_adoc_business DEFINITION PUBLIC FINAL CREATE PUBLIC.
       RETURNING
         VALUE(result) TYPE ty_set.
   PRIVATE SECTION.
+    "! Add the lines to the outputs: label and value.
+    CLASS-METHODS print
+      IMPORTING
+        lines      TYPE zabapdoc_cl_adoc_html=>ty_t_rows
+        layout     TYPE REF TO zabapdoc_cl_adoc_pdf_layout
+      CHANGING
+        paragraphs TYPE string_table
+        rows       TYPE zabapdoc_cl_adoc_html=>ty_t_rows.
+
+    "! The allowances and charges of the document, an allowance with a minus.
+    CLASS-METHODS adjustments
+      IMPORTING
+        invoice       TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+      RETURNING
+        VALUE(result) TYPE zabapdoc_cl_adoc_html=>ty_t_rows.
+
+    "! What stands between the net amount and VAT and the last line: the rounding and, for an open amount, what is paid.
+    CLASS-METHODS settlement
+      IMPORTING
+        invoice       TYPE zabapdoc_cl_adoc_einv=>ty_s_invoice
+        open          TYPE abap_bool
+      RETURNING
+        VALUE(result) TYPE zabapdoc_cl_adoc_html=>ty_t_rows.
+
     "! Issue date and order reference in one line, without the part that is missing.
     CLASS-METHODS reference_line
       IMPORTING
@@ -354,6 +378,8 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       INSERT VALUE #( label = item-name value = amount ) INTO TABLE rows.
       INSERT VALUE #( category = item-id amount = item-net_amount ) INTO TABLE points.
     ENDLOOP.
+    print( EXPORTING lines = adjustments( model ) layout = layout
+           CHANGING paragraphs = paragraphs rows = rows ).
     result-svg = zabapdoc_cl_adoc_chart=>svg( data = points config = VALUE #(
       title = |Net by line / { model-currency }| type = `BAR` category = `CATEGORY`
       t_series = VALUE #( ( field = `AMOUNT` label = `Net` color = color ) ) ) ).
@@ -366,16 +392,21 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
       WHEN 'Payment demand' OR 'Payment reminder' THEN 'Outstanding balance'
       ELSE 'Amount due' ).
     " a total is what the document is worth; what is still open of it is for the other two
-    DATA(sum) = model-totals-due.
-    IF caption CP `*total`.
-      sum = sum + model-totals-paid.
-    ENDIF.
+    DATA(sum) = COND zabapdoc_cl_adoc_einv=>ty_amount(
+      WHEN caption CP `*total` THEN model-totals-due + model-totals-paid
+      ELSE model-totals-due ).
     DATA(due) = |{ caption } { sum DECIMALS = 2 NUMBER = RAW } { model-currency }|.
     IF heading IS NOT INITIAL.
       DATA(summary) = |Net { model-totals-net_total NUMBER = RAW } / VAT { model-totals-vat_total NUMBER = RAW } |
         && model-currency.
       layout->text( summary ).
       INSERT summary INTO TABLE paragraphs.
+      INSERT VALUE #( label = `Net`
+                      value = |{ model-totals-net_total NUMBER = RAW } { model-currency }| ) INTO TABLE rows.
+      INSERT VALUE #( label = `VAT`
+                      value = |{ model-totals-vat_total NUMBER = RAW } { model-currency }| ) INTO TABLE rows.
+      print( EXPORTING lines = settlement( invoice = model open = xsdbool( caption NP `*total` ) ) layout = layout
+             CHANGING paragraphs = paragraphs rows = rows ).
       IF model-payment-terms IS NOT INITIAL AND ( heading = 'Invoice' OR heading CP 'Payment*' ).
         layout->text( model-payment-terms ).
         INSERT model-payment-terms INTO TABLE paragraphs.
@@ -408,6 +439,38 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     label->text( x = 4 y = 12 height = 4 text = model-buyer-name ).
     label->barcode( type = `QR` x = 4 y = 20 module = `0.4` data = model-number ).
     result-zpl = label->render( ).
+  ENDMETHOD.
+
+  METHOD print.
+    LOOP AT lines INTO DATA(row).
+      DATA(line) = |{ row-label }  { row-value }|.
+      layout->text( line ).
+      INSERT line INTO TABLE paragraphs.
+      INSERT row INTO TABLE rows.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD adjustments.
+    LOOP AT invoice-t_allowance_charge INTO DATA(row).
+      DATA(amount) = COND zabapdoc_cl_adoc_einv=>ty_amount( WHEN row-charge = abap_true THEN row-amount
+                                                            ELSE - row-amount ).
+      INSERT VALUE #( label = COND #( WHEN row-reason IS NOT INITIAL THEN row-reason
+                                      WHEN row-charge = abap_true THEN `Charge`
+                                      ELSE `Allowance` )
+                      value = |{ amount NUMBER = RAW } { invoice-currency }| ) INTO TABLE result.
+    ENDLOOP.
+  ENDMETHOD.
+
+  METHOD settlement.
+    IF invoice-totals-rounding IS NOT INITIAL.
+      INSERT VALUE #( label = `Rounding`
+                      value = |{ invoice-totals-rounding NUMBER = RAW } { invoice-currency }| ) INTO TABLE result.
+    ENDIF.
+    IF open = abap_true AND invoice-totals-paid IS NOT INITIAL.
+      INSERT VALUE #( label = `Paid`
+                      value = |{ - invoice-totals-paid NUMBER = RAW DECIMALS = 2 } { invoice-currency }| )
+             INTO TABLE result.
+    ENDIF.
   ENDMETHOD.
 
   METHOD reference_line.
@@ -491,6 +554,9 @@ CLASS zabapdoc_cl_adoc_business IMPLEMENTATION.
     result-kind = kind.
     result-reference = source-number.
     CASE source-kind.
+      WHEN 'QUOTE'.
+        " how long the quotation is valid: not when the invoice behind it is due
+        CLEAR result-due.
       WHEN 'ORDER'.
         result-sales_order = source-number.
       WHEN 'PURCHASE'.

@@ -10,6 +10,10 @@ Write a quantity with the decimals it needs in every output. How many zeros foll
 
 Fix a line break or a tab in the name of an item on a packing slip, delivery note and return note. It printed as `?`; it is a blank now.
 
+Fix the validity date of a quotation. `successor` handed it on to the order, and from there it became the due date of the invoice. An order made from a quotation has no due date until you set one.
+
+Print the allowances and charges of the document, the rounding and, for an amount that is open, what is already paid. The lines did not add up to the net amount and the amount due without them. The HTML output also shows the net amount and the VAT, as the PDF and the Word document do.
+
 Build against abap-pdf 0.11.1 and abap-einvoice 0.7.1. Pull these versions with this one.
 
 ## 0.7.0

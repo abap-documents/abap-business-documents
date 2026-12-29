@@ -4,6 +4,7 @@ CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
     METHODS word_special_characters FOR TESTING.
     METHODS word_markup_in_data FOR TESTING.
     METHODS quotation_validity FOR TESTING.
+    METHODS amounts_add_up FOR TESTING.
     METHODS missing_reference FOR TESTING.
     METHODS header_of_every_brand FOR TESTING.
     METHODS self_billed_credit FOR TESTING.
@@ -96,6 +97,30 @@ CLASS ltcl_test IMPLEMENTATION.
     doc-kind = `REMINDER`.
     files = zabapdoc_cl_adoc_business=>compose( doc = doc base = inv ).
     cl_abap_unit_assert=>assert_true( xsdbool( files-html CS |Outstanding balance { open }| ) ).
+  ENDMETHOD.
+
+  METHOD amounts_add_up.
+    " what stands between the lines, the net amount and the last line is printed too
+    DATA(inv) = zabapdoc_cl_adoc_einv_demo=>invoice( ).
+    inv-t_allowance_charge = VALUE #(
+      vat_category = `S` vat_rate = 19
+      ( amount = 10 reason = `Loyalty discount` ) ( amount = 5 ) ( charge = abap_true amount = 7 ) ).
+    inv-totals-paid = 100.
+    inv-totals-rounding = `0.02`.
+    DATA(files) = zabapdoc_cl_adoc_business=>render( invoice = inv heading = `Invoice` ).
+    DATA(body) = zabapdoc_cl_adoc_docx=>read( files-word )->text( ).
+    LOOP AT VALUE string_table( ( `Loyalty discount  -10.00 EUR` ) ( `Allowance  -5.00 EUR` ) ( `Charge  7.00 EUR` )
+                                ( `Rounding  0.02 EUR` ) ( `Paid  -100.00 EUR` ) ) INTO DATA(line).
+      cl_abap_unit_assert=>assert_true( act = xsdbool( body CS line ) msg = line ).
+    ENDLOOP.
+    cl_abap_unit_assert=>assert_char_cp(
+      act = files-html
+      exp = `*Loyalty discount<*-10.00 EUR<*Allowance<*Charge<*Net<*VAT<*Rounding<*Paid<*-100.00 EUR<*` ).
+    " a total is what the document is worth: what is paid does not lead to it
+    files = zabapdoc_cl_adoc_business=>render( invoice = inv heading = `Order confirmation` ).
+    body = zabapdoc_cl_adoc_docx=>read( files-word )->text( ).
+    cl_abap_unit_assert=>assert_true( xsdbool( body CS `Rounding  0.02 EUR` ) ).
+    cl_abap_unit_assert=>assert_false( xsdbool( body CS `Paid  ` ) ).
   ENDMETHOD.
 
   METHOD quantity_text.
@@ -219,6 +244,7 @@ ENDCLASS.
 CLASS ltcl_successor DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS successor FOR TESTING.
+    METHODS validity_is_no_due_date FOR TESTING.
     METHODS credit_of_an_invoice FOR TESTING.
     METHODS credit_of_a_paid_invoice FOR TESTING.
     METHODS reference_of_a_reminder FOR TESTING.
@@ -234,6 +260,18 @@ CLASS ltcl_successor IMPLEMENTATION.
       zabapdoc_cl_adoc_business=>successor( source = src kind = 'CREDIT' number = 'C1' ) ).
     DATA(out) = zabapdoc_cl_adoc_business=>compose( src ).
     cl_abap_unit_assert=>assert_true( xsdbool( out-html CS 'Quotation total' ) ).
+  ENDMETHOD.
+
+  METHOD validity_is_no_due_date.
+    " the date of a quotation is how long it is valid, that of an order goes on to the invoice
+    DATA(src) = VALUE zabapdoc_cl_adoc_business=>ty_document( kind = 'QUOTE' number = 'Q-1' due = '20270131' ).
+    DATA(order) = zabapdoc_cl_adoc_business=>successor( source = src kind = 'ORDER' number = 'SO-1' ).
+    cl_abap_unit_assert=>assert_equals( act = order-number exp = `SO-1` ).
+    cl_abap_unit_assert=>assert_initial( order-due ).
+    order-due = '20270228'.
+    cl_abap_unit_assert=>assert_equals(
+      act = zabapdoc_cl_adoc_business=>successor( source = order kind = 'INVOICE' number = 'I-1' )-due
+      exp = '20270228' ).
   ENDMETHOD.
 
   METHOD credit_of_an_invoice.
